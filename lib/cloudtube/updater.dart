@@ -282,7 +282,7 @@ class CtUpdater {
     final exe = File(Platform.resolvedExecutable);
     final canon = ctWinCanonicalName(exe.uri.pathSegments.last);
     final base = canon.substring(0, canon.length - 4).toLowerCase();
-    final junk = RegExp('^${RegExp.escape(base)}(\\.(old|new))+\\.exe\$', caseSensitive: false);
+    final junk = RegExp('^${RegExp.escape(base)}(\\.(old|new|\\d{10,}))+\\.exe\$', caseSensitive: false);
     try {
       await for (final f in exe.parent.list()) {
         final n = f.uri.pathSegments.isEmpty ? '' : f.uri.pathSegments.last;
@@ -298,11 +298,10 @@ class CtUpdater {
     } catch (_) {}
   }
 
-  /// Обновление Windows: новый exe скачивается в папку данных программы, проверяется (размер и
-  /// sha256 с GitHub), затем программа закрывается, а скрытый скрипт PowerShell дожидается её
-  /// выхода, кладёт новый файл на место CloudTube.exe (имя постоянное — ярлыки не «уезжают»)
-  /// и запускает его. Раньше запущенный exe переименовывался в .old.exe — Windows переводила
-  /// на него ярлыки, и при следующих обновлениях имена множились.
+  /// Обновление Windows: новый exe скачивается в папку данных программы и проверяется
+  /// (размер и sha256 с GitHub). Затем запущенный exe переименовывается в «…old.exe», новый
+  /// копируется на постоянное имя CloudTube.exe (ярлыки указывают на путь — он прежний),
+  /// программа перезапускается. Остатки «…old.exe» убирает следующий запуск.
   static Future<void> _windowsUpdate(BuildContext context, CtRelease rel) async {
     final exe = File(Platform.resolvedExecutable);
     final dir = exe.parent.path;
@@ -386,18 +385,12 @@ class CtUpdater {
         final have = (await crypto.sha256.bind(fresh.openRead()).first).toString();
         if (have != want) throw 'скачанный файл повреждён (контрольная сумма не совпала)';
       }
-      // скрипт подмены: ждёт выхода программы, переносит файл (с повторами — антивирус может
-      // держать его открытым), удаляет «старое имя», запускает новую версию
-      final script = File('${work.path}${Platform.pathSeparator}update.ps1');
-      await script.writeAsString(ctWinUpdateScript);
-      await Process.start(
-          'powershell.exe',
-          [
-            '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
-            '-File', script.path,
-            '-ProcId', '$pid', '-New', fresh.path, '-Target', target.path, '-Current', exe.path,
-          ],
-          mode: ProcessStartMode.detached);
+      // Подмена прямо отсюда, без вспомогательных скриптов (скрытый PowerShell блокировала
+      // защита Windows — файл не заменялся). Запущенный exe Windows удалить не даёт, а
+      // переименовать — даёт: он уходит в «…old.exe» (уберёт следующий запуск), новый
+      // копируется на постоянное имя. Ярлыки указывают на путь, а он не меняется.
+      await ctWinReplace(current: exe, target: target, fresh: fresh);
+      await Process.start(target.path, const [], mode: ProcessStartMode.detached);
       exit(0);
     } catch (e) {
       nav.pop();
@@ -418,25 +411,36 @@ class CtUpdater {
 /// обновления («CloudTube.old.old.exe» → «CloudTube.exe»). Своё имя пользователя сохраняется.
 String ctWinCanonicalName(String name) {
   var base = name.toLowerCase().endsWith('.exe') ? name.substring(0, name.length - 4) : name;
-  base = base.replaceFirst(RegExp(r'(\.(old|new))+$', caseSensitive: false), '');
+  base = base.replaceFirst(RegExp(r'((\.\d{10,})?\.(old|new))+$', caseSensitive: false), '');
   return '${base.isEmpty ? 'CloudTube' : base}.exe';
 }
 
-/// Скрипт подмены exe (только ASCII: пути приходят аргументами, кириллица в них не ломается).
-const ctWinUpdateScript = r'''
-param([int]$ProcId, [string]$New, [string]$Target, [string]$Current)
-$ErrorActionPreference = 'SilentlyContinue'
-$log = Join-Path (Split-Path -LiteralPath $New) 'update.log'
-try { Wait-Process -Id $ProcId -Timeout 60 -ErrorAction Stop } catch {}
-$ok = $false
-for ($i = 0; $i -lt 40 -and -not $ok; $i++) {
-  try { Move-Item -LiteralPath $New -Destination $Target -Force -ErrorAction Stop; $ok = $true }
-  catch { Start-Sleep -Milliseconds 500 }
+/// Подменить exe: [current] (запущенный) переименовывается в свободное имя «…old.exe»,
+/// [fresh] копируется на [target]. При ошибке всё возвращается как было.
+Future<void> ctWinReplace({required File current, required File target, required File fresh}) async {
+  final dir = target.parent.path;
+  final base = target.uri.pathSegments.last.replaceFirst(RegExp(r'\.exe$', caseSensitive: false), '');
+  File? moved;
+  if (await current.exists() && current.path.toLowerCase() == target.path.toLowerCase()) {
+    // свободное имя для старого файла: прошлый .old.exe может быть ещё занят
+    var old = File('$dir${Platform.pathSeparator}$base.old.exe');
+    try {
+      if (await old.exists()) await old.delete();
+    } catch (_) {
+      old = File('$dir${Platform.pathSeparator}$base.${DateTime.now().millisecondsSinceEpoch}.old.exe');
+    }
+    moved = await current.rename(old.path);
+  } else if (await target.exists()) {
+    // запущены под другим именем (CloudTube.old.exe) — на постоянном месте лежит не запущенный файл
+    await target.delete();
+  }
+  try {
+    await fresh.copy(target.path);
+  } catch (e) {
+    if (moved != null) await moved.rename(target.path); // вернуть как было
+    rethrow;
+  }
 }
-if ($ok -and ($Current -ne $Target)) { Remove-Item -LiteralPath $Current -Force }
-"$(Get-Date -Format o) ok=$ok target=$Target" | Out-File -LiteralPath $log -Append -Encoding utf8
-if ($ok) { Start-Process -FilePath $Target } else { Start-Process -FilePath $Current }
-''';
 
 class _Cancelled implements Exception {
   const _Cancelled();

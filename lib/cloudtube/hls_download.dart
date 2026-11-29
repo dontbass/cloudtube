@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
@@ -24,7 +25,7 @@ Future<void> ctDownloadHls(
   Future<String> getText(String url) async {
     final r = await http.get(Uri.parse(url), headers: headers).timeout(const Duration(seconds: 20));
     if (r.statusCode != 200) throw 'YouTube ответил ${r.statusCode} на плейлист';
-    return r.body;
+    return _utf8(r);
   }
 
   final master = await getText(masterUrl);
@@ -49,7 +50,7 @@ Future<void> ctDownloadHls(
         try {
           final r = await client.get(Uri.parse(segs[i]), headers: headers).timeout(const Duration(seconds: 30));
           if (r.statusCode == 200) {
-            bytes = r.bodyBytes;
+            bytes = _utf8(r)Bytes;
           } else if (attempt == 3) {
             throw 'YouTube ответил ${r.statusCode} на кусок ${i + 1} из ${segs.length}';
           }
@@ -122,3 +123,7 @@ List<String> ctHlsSegments(String playlist, Uri base) {
   }
   return out;
 }
+
+/// Текст ответа в UTF-8. Пакет http без кодировки в заголовке читает текст как Latin-1 —
+/// названия звуковых дорожек в плейлистах превращались в «Ð ÑƒÑ…» вместо «Русский».
+String _utf8(http.Response r) => utf8.decode(r.bodyBytes, allowMalformed: true);

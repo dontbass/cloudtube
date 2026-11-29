@@ -15,7 +15,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'avatars.dart';
-import 'platform.dart';
 import 'comments.dart';
 
 /// Страница просмотра как в YouTube: под плеером одна лента —
@@ -190,8 +189,9 @@ class _CtWatchBodyState extends State<CtWatchBody> {
                     ],
                   ]),
                   null),
-              // скачать: состояние берём из менеджера загрузок (идёт / готово)
-              if (!ctDesktop && v.liveNow != true)
+              // скачать: состояние берём из менеджера загрузок (идёт / готово); на ПК кнопки не было —
+              // там не было склейки видео и звука, теперь качается одним файлом (hls_download.dart)
+              if (v.liveNow != true)
                 Builder(builder: (context) {
                   final dm = context.watch<DownloadManagerCubit>().state;
                   final p = dm.downloadProgresses[v.videoId];

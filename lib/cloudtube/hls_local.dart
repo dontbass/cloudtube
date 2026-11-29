@@ -62,9 +62,9 @@ class CtHlsLocal {
       {int cap = 2160, String? videoId}) async {
     try {
       final r = await http.get(Uri.parse(masterUrl), headers: headers).timeout(const Duration(seconds: 6));
-      if (r.statusCode != 200 || !r.body.contains('#EXT-X-STREAM-INF')) return null;
+      if (r.statusCode != 200 || !_utf8(r).contains('#EXT-X-STREAM-INF')) return null;
       // несколько звуковых дорожек — только выбранная (по умолчанию оригинал, не автодубляж)
-      final body = videoId == null ? r.body : CtAudio.filterHls(videoId, r.body);
+      final body = videoId == null ? _utf8(r) : CtAudio.filterHls(videoId, _utf8(r));
       final lines = body.split('\n');
       int h(String l) => int.tryParse(RegExp(r'RESOLUTION=\d+x(\d+)').firstMatch(l)?.group(1) ?? '') ?? 0;
       double fps(String l) => double.tryParse(RegExp(r'FRAME-RATE=([\d.]+)').firstMatch(l)?.group(1) ?? '') ?? 30;
@@ -146,9 +146,9 @@ class CtHlsLocal {
       {int cap = 1080}) async {
     try {
       final r = await http.get(Uri.parse(masterUrl), headers: headers).timeout(const Duration(seconds: 8));
-      if (r.statusCode != 200 || !r.body.contains('#EXT')) return null;
+      if (r.statusCode != 200 || !_utf8(r).contains('#EXT')) return null;
       final ua = headers['User-Agent'] ?? ctDirectStreamHeaders(masterUrl)['User-Agent'] ?? kCtIosUserAgent;
-      final filtered = CtAudio.filterHls(videoId, r.body);
+      final filtered = CtAudio.filterHls(videoId, _utf8(r));
       hlsHeights[videoId] = ({
         for (final m in RegExp(r'#EXT-X-STREAM-INF[^\n]*RESOLUTION=\d+x(\d+)').allMatches(filtered)) int.parse(m.group(1)!)
       }.toList()
@@ -294,7 +294,7 @@ class CtHlsLocal {
           req.response.statusCode = r.statusCode;
           return;
         }
-        body = ctCleanAsrVtt(utf8.decode(r.bodyBytes, allowMalformed: true));
+        body = ctCleanAsrVtt(utf8.decode(_utf8(r)Bytes, allowMalformed: true));
         _subCache[id] = body;
         if (_subCache.length > 10) _subCache.remove(_subCache.keys.first);
       }
@@ -339,7 +339,7 @@ class CtHlsLocal {
   static Future<void> probeAudio(String videoId, String masterUrl, Map<String, String> headers) async {
     try {
       final r = await http.get(Uri.parse(masterUrl), headers: headers).timeout(const Duration(seconds: 6));
-      if (r.statusCode == 200 && r.body.contains('#EXT-X-STREAM-INF')) CtAudio.fromHls(videoId, r.body);
+      if (r.statusCode == 200 && _utf8(r).contains('#EXT-X-STREAM-INF')) CtAudio.fromHls(videoId, _utf8(r));
     } catch (e) {
       _log.info('HLS дорожки: $e');
     }
@@ -350,9 +350,9 @@ class CtHlsLocal {
   static Future<String?> audioFiltered(String videoId, String masterUrl, Map<String, String> headers) async {
     try {
       final r = await http.get(Uri.parse(masterUrl), headers: headers).timeout(const Duration(seconds: 6));
-      if (r.statusCode != 200 || !r.body.contains('#EXT-X-STREAM-INF')) return null;
-      if (CtAudio.fromHls(videoId, r.body).length < 2) return null;
-      final body = CtAudio.filterHls(videoId, r.body);
+      if (r.statusCode != 200 || !_utf8(r).contains('#EXT-X-STREAM-INF')) return null;
+      if (CtAudio.fromHls(videoId, _utf8(r)).length < 2) return null;
+      final body = CtAudio.filterHls(videoId, _utf8(r));
       final out = body.split('\n').map((l) => _abs(masterUrl, l)).join('\n');
       final id = 'a${++_n}.m3u8';
       _lists[id] = out;
@@ -606,3 +606,7 @@ String ctHlsOneVariant(String master, int cap) {
   }
   return out.join('\n');
 }
+
+/// Текст ответа в UTF-8. Пакет http без кодировки в заголовке читает текст как Latin-1 —
+/// названия звуковых дорожек в плейлистах превращались в «Ð ÑƒÑ…» вместо «Русский».
+String _utf8(http.Response r) => utf8.decode(r.bodyBytes, allowMalformed: true);

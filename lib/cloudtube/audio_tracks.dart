@@ -21,10 +21,15 @@ class CtAudioTrack {
 
   /// Подпись для меню: «Испанский — оригинал», «Английский (автодубляж)».
   String get label {
-    final n = name.isNotEmpty ? name : (lang.isNotEmpty ? lang : id);
-    final low = n.toLowerCase();
-    if (original && !low.contains('оригинал') && !low.contains('original')) return '$n — оригинал';
-    if (autoDub && !low.contains('авто') && !low.contains('auto')) return '$n (автодубляж)';
+    final raw = name.isNotEmpty ? name : (lang.isNotEmpty ? lang : id);
+    final low = raw.toLowerCase();
+    // YouTube пишет «Русский - dubbed», «English - original» — хвост по-русски
+    final n = raw
+        .replaceFirst(RegExp(r'\s*[-–—(]\s*(original|dubbed(-auto)?|auto[- ]?dubbed)\s*\)?\s*$', caseSensitive: false), '')
+        .trim();
+    if (original) return '$n — оригинал';
+    if (autoDub) return '$n (автодубляж)';
+    if (low.contains('dub') || low.contains('дубл')) return '$n (дубляж)';
     return n;
   }
 

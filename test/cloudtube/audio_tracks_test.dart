@@ -49,4 +49,10 @@ void main() {
     // по умолчанию оригинал — DASH годится
     expect(CtAudio.needsHls('vid4'), isFalse);
   });
+
+  test('подписи дорожек по-русски', () {
+    expect(const CtAudioTrack('ru.0', 'Русский - dubbed', 'ru').label, 'Русский (дубляж)');
+    expect(const CtAudioTrack('en.4', 'English - original', 'en', original: true).label, 'English — оригинал');
+    expect(const CtAudioTrack('es.3', 'Español (dubbed-auto)', 'es', autoDub: true).label, 'Español (автодубляж)');
+  });
 }

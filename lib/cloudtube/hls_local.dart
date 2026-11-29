@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
@@ -8,6 +9,7 @@ import 'package:logging/logging.dart';
 import '../videos/models/adaptive_format.dart';
 import 'asr_vtt.dart';
 import 'audio_tracks.dart';
+import 'direct.dart' show ctDirectStreamHeaders, kCtIosUserAgent;
 
 final _log = Logger('CtHlsLocal');
 
@@ -29,6 +31,10 @@ class CtHlsLocal {
       final name = req.uri.pathSegments.isNotEmpty ? req.uri.pathSegments.last : '';
       if (req.uri.pathSegments.length == 2 && req.uri.pathSegments.first == 'sub') {
         _serveSubtitle(req, name);
+        return;
+      }
+      if (req.uri.pathSegments.length == 4 && req.uri.pathSegments.first == 'g') {
+        _serveProxied(req, req.uri.pathSegments[1], req.uri.pathSegments[2], req.uri.pathSegments[3]);
         return;
       }
       final body = _lists[name];
@@ -92,6 +98,123 @@ class CtHlsLocal {
     } catch (e) {
       _log.info('HLS single: $e');
       return null;
+    }
+  }
+
+  // ---------- прокси googlevideo для плеера Windows ----------
+  // mpv ходит в сеть через свой TLS (mbedTLS), и с ноября 2026 серверы видео googlevideo
+  // обрывают ему соединение («tls: mbedtls_ssl_read returned -0x0», первый кусок не грузится),
+  // хотя запросы самого приложения (TLS Dart) проходят. Поэтому плеер берёт плейлисты и куски
+  // видео с 127.0.0.1, а приложение скачивает их с YouTube само — так играет и Stream Tube.
+
+  /// Секрет в адресе: к порту на 127.0.0.1 может обратиться любая программа на компьютере.
+  static final _token = List.generate(16, (_) => Random.secure().nextInt(16).toRadixString(16)).join();
+  static HttpClient? _upstream;
+
+  /// User-Agent клиента, выдавшего плейлист: ссылки на куски видео часто без признака
+  /// клиента (c=…), а YouTube отдаёт их только с «своим» User-Agent.
+  static final _uas = <String>[];
+
+  static int _uaId(String ua) {
+    final i = _uas.indexOf(ua);
+    if (i >= 0) return i;
+    _uas.add(ua);
+    return _uas.length - 1;
+  }
+
+  /// Адрес для плеера, по которому приложение отдаст [upstream] с User-Agent [ua].
+  static Future<String> proxied(String upstream, String ua) async {
+    final port = await _port();
+    return 'http://127.0.0.1:$port/g/$_token/${_uaId(ua)}/${base64Url.encode(utf8.encode(upstream)).replaceAll('=', '')}';
+  }
+
+  /// Мастер-плейлист HLS через прокси: выбранная звуковая дорожка (если их несколько),
+  /// все ссылки — на прокси. null — плейлист не получен.
+  static Future<String?> proxiedMaster(String videoId, String masterUrl, Map<String, String> headers) async {
+    try {
+      final r = await http.get(Uri.parse(masterUrl), headers: headers).timeout(const Duration(seconds: 8));
+      if (r.statusCode != 200 || !r.body.contains('#EXT')) return null;
+      final ua = headers['User-Agent'] ?? ctDirectStreamHeaders(masterUrl)['User-Agent'] ?? kCtIosUserAgent;
+      final body = await rewritePlaylist(CtAudio.filterHls(videoId, r.body), masterUrl, ua);
+      final id = 'p${++_n}.m3u8';
+      _lists[id] = body;
+      if (_lists.length > 20) _lists.remove(_lists.keys.first);
+      final port = await _port();
+      return 'http://127.0.0.1:$port/$id';
+    } catch (e) {
+      _log.info('HLS через прокси: $e');
+      return null;
+    }
+  }
+
+  static final _uriAttr = RegExp(r'URI="([^"]+)"');
+
+  /// Все ссылки плейлиста (строки адресов и URI="…") — на прокси, относительные — от [base].
+  static Future<String> rewritePlaylist(String text, String base, String ua) async {
+    final b = Uri.parse(base);
+    final out = <String>[];
+    for (final raw in text.split('\n')) {
+      final l = raw.trimRight();
+      if (l.isEmpty) {
+        out.add(l);
+      } else if (l.startsWith('#')) {
+        final m = _uriAttr.firstMatch(l);
+        out.add(m == null ? l : l.replaceRange(m.start, m.end, 'URI="${await proxied(b.resolve(m.group(1)!).toString(), ua)}"'));
+      } else {
+        out.add(await proxied(b.resolve(l).toString(), ua));
+      }
+    }
+    return out.join('\n');
+  }
+
+  static bool _isPlaylist(String url, String? type) =>
+      (type ?? '').contains('mpegurl') || url.contains('.m3u8') || url.contains('/hls_playlist/') || url.contains('/hls_variant/');
+
+  static Future<void> _serveProxied(HttpRequest req, String token, String uaId, String enc) async {
+    final res = req.response;
+    try {
+      if (token != _token) {
+        res.statusCode = 403;
+        return;
+      }
+      final up = utf8.decode(base64Url.decode(base64Url.normalize(enc)));
+      final i = int.tryParse(uaId) ?? -1;
+      final ua = i >= 0 && i < _uas.length ? _uas[i] : (ctDirectStreamHeaders(up)['User-Agent'] ?? kCtIosUserAgent);
+      final client = _upstream ??= HttpClient()..autoUncompress = false;
+      final rq = await client.getUrl(Uri.parse(up)).timeout(const Duration(seconds: 15));
+      rq.headers.set(HttpHeaders.userAgentHeader, ua);
+      final range = req.headers.value(HttpHeaders.rangeHeader);
+      if (range != null) rq.headers.set(HttpHeaders.rangeHeader, range);
+      final rs = await rq.close().timeout(const Duration(seconds: 15));
+      final type = rs.headers.contentType?.toString();
+      if (rs.statusCode == 200 && _isPlaylist(up, type)) {
+        final text = await rs.transform(utf8.decoder).join();
+        res.headers.contentType = ContentType('application', 'vnd.apple.mpegurl');
+        res.write(await rewritePlaylist(text, up, ua));
+        return;
+      }
+      res.statusCode = rs.statusCode;
+      for (final h in const [
+        HttpHeaders.contentTypeHeader,
+        HttpHeaders.contentLengthHeader,
+        HttpHeaders.contentRangeHeader,
+        HttpHeaders.acceptRangesHeader,
+        HttpHeaders.contentEncodingHeader,
+      ]) {
+        final v = rs.headers.value(h);
+        if (v != null) res.headers.set(h, v);
+      }
+      await res.addStream(rs);
+    } catch (e) {
+      // плеер оборвал загрузку (перемотка, закрытие) — это не ошибка
+      _log.fine('прокси: $e');
+      try {
+        res.statusCode = 502;
+      } catch (_) {}
+    } finally {
+      try {
+        await res.close();
+      } catch (_) {}
     }
   }
 

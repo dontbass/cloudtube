@@ -238,7 +238,11 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
       // без сервера: HLS от YouTube — один поток со звуком, стартует быстро; при нескольких
       // звуковых дорожках — только выбранная (по умолчанию оригинал, а не автодубляж)
       uaSource = v.hlsUrl!;
-      url = await CtHlsLocal.audioFiltered(v.videoId, v.hlsUrl!, ctDirectStreamHeaders(v.hlsUrl!)) ?? v.hlsUrl!;
+      // плейлисты и куски видео — через прокси приложения: mpv (mbedTLS) серверы видео
+      // googlevideo обрывают; не вышло — как раньше, напрямую
+      url = await CtHlsLocal.proxiedMaster(v.videoId, v.hlsUrl!, ctDirectStreamHeaders(v.hlsUrl!)) ??
+          await CtHlsLocal.audioFiltered(v.videoId, v.hlsUrl!, ctDirectStreamHeaders(v.hlsUrl!)) ??
+          v.hlsUrl!;
       if (stale()) return;
       if (CtAudio.tracks(v.videoId).length > 1) setState(() {}); // показать меню «Звук»
       audio = null;

@@ -2,6 +2,9 @@ import 'package:cloudtube/cloudtube/direct.dart';
 import 'package:cloudtube/cloudtube/net.dart';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart' as crypto;
+import 'package:cloudtube/cloudtube/prefs.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:http/http.dart';
@@ -58,8 +61,13 @@ const urlGetChannel = '/api/v1/channels/:id';
 const urlGetChannelVideos = '/api/v1/channels/:id/videos';
 const urlGetChannelStreams = '/api/v1/channels/:id/streams';
 const urlGetChannelShorts = '/api/v1/channels/:id/shorts';
-const urlGetSponsorSegments =
-    'https://sponsor.ajay.app/api/skipSegments?videoID=:id';
+const kCtSponsorDefaultServer = 'https://sponsor.ajay.app';
+
+/// Сервер SponsorBlock: свой из настроек (например, прокси на своём сервере) или основной.
+String ctSponsorServer() {
+  final s = CtPrefs.sponsorServer.value.trim();
+  return (s.isEmpty ? kCtSponsorDefaultServer : s).replaceFirst(RegExp(r'/+$'), '');
+}
 const urlGetDeArrow = 'https://sponsor.ajay.app/api/branding?videoID=:id';
 const urlGetUserPlaylists = '/api/v1/auth/playlists';
 const urlGetUserPlaylist = '/api/v1/auth/playlists/:id';

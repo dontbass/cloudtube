@@ -89,15 +89,19 @@ mixin VideoApi on ServiceBase {
 
   /// Фрагменты SponsorBlock. 404 у SponsorBlock значит «фрагментов нет».
   /// Сетевые ошибки пробрасываются — вызывающий пишет их в журнал (раньше молча было «нет фрагментов»).
+  /// Запрос «приватный»: SponsorBlock получает только 4 первых знака sha256 от id ролика
+  /// и отвечает фрагментами всех роликов с таким началом — какой смотрим, он не знает.
+  /// Сервер настраивается (CtPrefs.sponsorServer) — например, свой прокси, если основной недоступен.
   Future<List<CtSponsorSeg>> getSponsorSegments(String videoId, List<SponsorSegmentType> categories) async {
-    var url = urlGetSponsorSegments.replaceAll(':id', videoId);
-    if (categories.isNotEmpty) {
-      url += '&categories=${Uri.encodeQueryComponent('[${categories.map((e) => '"${e.segmentName}"').join(',')}]')}';
-    }
+    final prefix = crypto.sha256.convert(utf8.encode(videoId)).toString().substring(0, 4);
+    final cats = '[${categories.map((e) => '"${e.segmentName}"').join(',')}]';
+    final url = '${ctSponsorServer()}/api/skipSegments/$prefix'
+        '?categories=${Uri.encodeQueryComponent(cats)}'
+        '&actionTypes=${Uri.encodeQueryComponent('["skip","mute","full"]')}';
     final response = await httpClient.get(Uri.parse(url)).timeout(const Duration(seconds: 10));
     if (response.statusCode == 404) return const [];
     if (response.statusCode != 200) throw 'SponsorBlock ответил ${response.statusCode}';
-    return CtSponsorSkipper.parse(jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>);
+    return CtSponsorSkipper.parseHashed(jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>, videoId);
   }
 
 

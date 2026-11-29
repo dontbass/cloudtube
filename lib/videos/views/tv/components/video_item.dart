@@ -13,6 +13,7 @@ import 'package:cloudtube/l10n/generated/app_localizations.dart';
 import '../../../../globals.dart';
 import '../../components/video_thumbnail.dart';
 import '../../../../cloudtube/tv_channels.dart';
+import '../../../../cloudtube/direct.dart' show ctPrefetchVideo, ctPrefetchCancel;
 import '../../../../cloudtube/avatars.dart';
 
 /// Удерживается ли ОК (пришли повторы клавиши) — тогда на отпускании открываем меню.
@@ -100,7 +101,15 @@ class TvVideoItem extends StatelessWidget {
           child: Padding(
             padding: EdgeInsets.only(right: compact ? 0 : 8.0),
             child: Focus(
-                onFocusChange: onFocusChange,
+                onFocusChange: (f) {
+                  onFocusChange?.call(f);
+                  // задержались на плитке — заранее готовим запуск ролика
+                  if (f) {
+                    ctPrefetchVideo(video.videoId);
+                  } else {
+                    ctPrefetchCancel(video.videoId);
+                  }
+                },
                 onKeyEvent: (node, event) =>
                     openVideo(context, state.video!, node, event),
                 autofocus: autoFocus,

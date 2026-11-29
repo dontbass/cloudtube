@@ -129,13 +129,16 @@ Future<CtStreamChoice> ctPickStream(CtStreamRequest r) async {
 
   // Свой DASH (VISIONOS) иногда отдаёт одну звуковую дорожку, а HLS (iOS) — ещё и автодубляж.
   // Если в прошлый раз выбирали дубляж, сначала смотрим дорожки в HLS; иначе — в фоне, для меню.
-  final dashOneTrack = r.tvDirect && !r.noOwnDash && isHls && CtDashLocal.audioTrackCount(r.videoId) == 1;
-  if (dashOneTrack && CtAudio.prefersDub) await CtHlsLocal.probeAudio(r.videoId, url, headers);
+  // Дорожки берём из HLS-мастера VISIONOS (ответ уже есть), иначе — из HLS iOS.
+  final dubUrl = CtHlsLocal.visionHls(r.videoId) ?? (isHls ? url : null);
+  final dubHeaders = dubUrl == null ? headers : <String, String>{...?r.serverHeaders(dubUrl), ...ctDirectStreamHeaders(dubUrl)};
+  final dashOneTrack = r.tvDirect && !r.noOwnDash && dubUrl != null && CtDashLocal.audioTrackCount(r.videoId) == 1;
+  if (dashOneTrack && CtAudio.prefersDub) await CtHlsLocal.probeAudio(r.videoId, dubUrl, dubHeaders);
   if (r.tvDirect && !r.noOwnDash && !CtAudio.needsHls(r.videoId)) {
     final d = await CtDashLocal.build(r.videoId, cap: r.cap, itag: r.itag);
     if (d != null) {
       if (dashOneTrack && CtAudio.tracks(r.videoId).length < 2) {
-        unawaited(CtHlsLocal.probeAudio(r.videoId, url, headers));
+        unawaited(CtHlsLocal.probeAudio(r.videoId, dubUrl, dubHeaders));
       }
       final f = CtDashLocal.formats(r.videoId).where((f) => '${f['itag']}' == d.$4).firstOrNull;
       return CtStreamChoice(
@@ -147,6 +150,14 @@ Future<CtStreamChoice> ctPickStream(CtStreamRequest r) async {
         itag: d.$4,
         qualityLabel: f != null ? CtDashLocal.label(f).replaceAll(', ', ' · ') : '${d.$2}p',
       );
+    }
+  }
+  // выбран дубляж, которого нет в своём DASH, — играем HLS, где он есть (лучше — VISIONOS: до 4K)
+  if (r.tvDirect && r.hlsSingle && dubUrl != null && CtAudio.needsHls(r.videoId)) {
+    final local = await CtHlsLocal.single(dubUrl, dubHeaders, cap: r.cap, videoId: r.videoId);
+    if (local != null) {
+      return CtStreamChoice(
+          kind: CtStreamKind.hlsSingle, url: local.$1, headers: dubHeaders, height: local.$2, qualityLabel: '${local.$2}p');
     }
   }
   if (r.tvDirect && isHls && r.hlsSingle) {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:device_info_plus/device_info_plus.dart';
 import 'download.dart';
 import 'package:flutter/material.dart';
@@ -27,7 +28,10 @@ class CtRelease {
   final Map<String, String> files; // abi -> url
   final Map<String, int> sizes;
 
-  CtRelease(this.version, this.notes, this.files, this.sizes);
+  /// sha256 файлов (abi -> hex), если GitHub его отдал (поле digest у файла релиза).
+  final Map<String, String> sha256;
+
+  CtRelease(this.version, this.notes, this.files, this.sizes, {this.sha256 = const {}});
 
   factory CtRelease.fromGitHub(Map<String, dynamic> j) {
     final files = <String, String>{};
@@ -249,13 +253,15 @@ class CtUpdater {
         headers: {'Accept': 'application/vnd.github+json'}).timeout(const Duration(seconds: 15));
     if (r.statusCode != 200) throw 'GitHub ответил ${r.statusCode}';
     final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
-    String? exe, json;
+    String? exe, json, sha;
     var size = 0;
     for (final a in (j['assets'] as List? ?? [])) {
       final name = '${(a as Map)['name']}';
       if (name == 'CloudTube.exe') {
         exe = '${a['browser_download_url']}';
         size = (a['size'] as num?)?.toInt() ?? 0;
+        final d = '${a['digest'] ?? ''}';
+        if (d.startsWith('sha256:')) sha = d.substring(7).toLowerCase();
       }
       if (name == 'CloudTube-windows.json') json = '${a['browser_download_url']}';
     }
@@ -265,40 +271,68 @@ class CtUpdater {
     final raw = utf8.decode(v.bodyBytes).replaceFirst('\uFEFF', '');
     final version = '${(jsonDecode(raw) as Map)['version'] ?? ''}';
     if (version.isEmpty) return null;
-    return CtRelease(version, 'Новая версия CloudTube для Windows.', {'win': exe}, {'win': size});
+    return CtRelease(version, 'Новая версия CloudTube для Windows.', {'win': exe}, {'win': size},
+        sha256: {if (sha != null) 'win': sha});
   }
 
-  /// Остаток прошлого обновления (CloudTube.old.exe) — удалить, когда он уже не запущен.
+  /// Остатки прошлых обновлений: CloudTube.old.exe, CloudTube.new.exe и «цепочки»
+  /// CloudTube.old.old.exe… (старый способ переименовывал запущенный exe, Windows переводила
+  /// на него ярлыки — и имена росли с каждым обновлением). Запущенный файл не трогаем.
   static Future<void> _cleanupWindows() async {
-    // только свои остатки (CloudTube.old.exe / CloudTube.new.exe): раньше удалялись
-    // любые *.old.exe в папке — а лежать программа может в «Документах» или на рабочем столе
     final exe = File(Platform.resolvedExecutable);
-    final name = exe.uri.pathSegments.last;
-    final base = name.toLowerCase().endsWith('.exe') ? name.substring(0, name.length - 4) : name;
-    for (final suffix in const ['.old.exe', '.new.exe']) {
-      try {
-        final f = File('${exe.parent.path}${Platform.pathSeparator}$base$suffix');
-        if (await f.exists()) await f.delete();
-      } catch (_) {} // старый exe ещё не завершился — уберём в следующий раз
-    }
+    final canon = ctWinCanonicalName(exe.uri.pathSegments.last);
+    final base = canon.substring(0, canon.length - 4).toLowerCase();
+    final junk = RegExp('^${RegExp.escape(base)}(\\.(old|new))+\\.exe\$', caseSensitive: false);
+    try {
+      await for (final f in exe.parent.list()) {
+        final n = f.uri.pathSegments.isEmpty ? '' : f.uri.pathSegments.last;
+        if (f is! File || !junk.hasMatch(n) || f.path.toLowerCase() == exe.path.toLowerCase()) continue;
+        try {
+          await f.delete();
+        } catch (_) {} // ещё запущен — уберём в следующий раз
+      }
+    } catch (_) {}
+    try {
+      final d = Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}update');
+      if (await d.exists()) await d.delete(recursive: true);
+    } catch (_) {}
   }
 
-  /// Скачать новый CloudTube.exe рядом с текущим, подменить его и перезапуститься.
-  /// Запущенный exe Windows удалить не даёт, а переименовать — даёт: текущий становится
-  /// CloudTube.old.exe (его уберёт следующий запуск), новый встаёт на его место.
+  /// Обновление Windows: новый exe скачивается в папку данных программы, проверяется (размер и
+  /// sha256 с GitHub), затем программа закрывается, а скрытый скрипт PowerShell дожидается её
+  /// выхода, кладёт новый файл на место CloudTube.exe (имя постоянное — ярлыки не «уезжают»)
+  /// и запускает его. Раньше запущенный exe переименовывался в .old.exe — Windows переводила
+  /// на него ярлыки, и при следующих обновлениях имена множились.
   static Future<void> _windowsUpdate(BuildContext context, CtRelease rel) async {
     final exe = File(Platform.resolvedExecutable);
     final dir = exe.parent.path;
-    final name = exe.uri.pathSegments.last;
-    final base = name.toLowerCase().endsWith('.exe') ? name.substring(0, name.length - 4) : name;
-    final fresh = File('$dir${Platform.pathSeparator}$base.new.exe');
-    final old = File('$dir${Platform.pathSeparator}$base.old.exe');
+    final target = File('$dir${Platform.pathSeparator}${ctWinCanonicalName(exe.uri.pathSegments.last)}');
+    final messenger = ScaffoldMessenger.of(context);
+
+    // писать в папку программы можно? (Program Files — нет, без прав администратора)
+    try {
+      final t = File('$dir${Platform.pathSeparator}.ct-write-test');
+      await t.writeAsString('1');
+      await t.delete();
+    } catch (e) {
+      _log.warning('windows update: папка недоступна для записи: $e');
+      messenger.showSnackBar(const SnackBar(
+          content: Text('Не удалось заменить файл программы. Переместите CloudTube.exe в обычную папку '
+              '(например, «Документы») и повторите обновление.')));
+      return;
+    }
+
+    final work = Directory('${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}update');
+    try {
+      if (await work.exists()) await work.delete(recursive: true);
+    } catch (_) {}
+    await work.create(recursive: true);
+    final fresh = File('${work.path}${Platform.pathSeparator}CloudTube.exe');
 
     final progress = ValueNotifier<double?>(null);
     var cancelled = false;
     if (!context.mounted) return;
     final nav = Navigator.of(context, rootNavigator: true);
-    final messenger = ScaffoldMessenger.of(context);
     final client = http.Client();
     showDialog(
       context: context,
@@ -313,7 +347,7 @@ class CtUpdater {
           builder: (_, p, __) => Column(mainAxisSize: MainAxisSize.min, children: [
             LinearProgressIndicator(value: p),
             const SizedBox(height: 12),
-            Text(p == null ? 'Подключение…' : '${(p * 100).round()} %'),
+            Text(p == null ? 'Подключение…' : (p >= 1 ? 'Проверка файла…' : '${(p * 100).round()} %')),
           ]),
         ),
         actions: [
@@ -347,43 +381,62 @@ class CtUpdater {
         await sink.close();
       }
       if (total > 0 && got != total) throw 'файл скачался не полностью';
-      // подмена файла и перезапуск
-      if (await old.exists()) await old.delete();
-      await exe.rename(old.path);
-      try {
-        await fresh.rename(exe.path);
-      } catch (e) {
-        await old.rename(exe.path); // вернуть как было
-        rethrow;
+      final want = rel.sha256['win'];
+      if (want != null) {
+        final have = (await crypto.sha256.bind(fresh.openRead()).first).toString();
+        if (have != want) throw 'скачанный файл повреждён (контрольная сумма не совпала)';
       }
-      await Process.start(exe.path, const [], mode: ProcessStartMode.detached);
+      // скрипт подмены: ждёт выхода программы, переносит файл (с повторами — антивирус может
+      // держать его открытым), удаляет «старое имя», запускает новую версию
+      final script = File('${work.path}${Platform.pathSeparator}update.ps1');
+      await script.writeAsString(ctWinUpdateScript);
+      await Process.start(
+          'powershell.exe',
+          [
+            '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+            '-File', script.path,
+            '-ProcId', '$pid', '-New', fresh.path, '-Target', target.path, '-Current', exe.path,
+          ],
+          mode: ProcessStartMode.detached);
       exit(0);
     } catch (e) {
-      if (!cancelled) {
-        if (e is FileSystemException) {
-          nav.pop();
-          _log.warning('windows update: $e');
-          // например, программа лежит в Program Files — туда без прав администратора не записать
-          messenger.showSnackBar(const SnackBar(
-              content: Text('Не удалось заменить файл программы. Переместите CloudTube.exe в обычную папку '
-                  '(например, «Документы») и повторите обновление.')));
-          return;
-        }
-        nav.pop();
-        try {
-          await fresh.delete();
-        } catch (_) {}
-        rethrow;
-      }
       nav.pop();
       try {
         await fresh.delete();
       } catch (_) {}
+      if (!cancelled) {
+        _log.warning('windows update: $e');
+        rethrow;
+      }
     } finally {
       client.close();
     }
   }
 }
+
+/// Постоянное имя программы: без хвостов «.old» / «.new», которые оставлял прежний способ
+/// обновления («CloudTube.old.old.exe» → «CloudTube.exe»). Своё имя пользователя сохраняется.
+String ctWinCanonicalName(String name) {
+  var base = name.toLowerCase().endsWith('.exe') ? name.substring(0, name.length - 4) : name;
+  base = base.replaceFirst(RegExp(r'(\.(old|new))+$', caseSensitive: false), '');
+  return '${base.isEmpty ? 'CloudTube' : base}.exe';
+}
+
+/// Скрипт подмены exe (только ASCII: пути приходят аргументами, кириллица в них не ломается).
+const ctWinUpdateScript = r'''
+param([int]$ProcId, [string]$New, [string]$Target, [string]$Current)
+$ErrorActionPreference = 'SilentlyContinue'
+$log = Join-Path (Split-Path -LiteralPath $New) 'update.log'
+try { Wait-Process -Id $ProcId -Timeout 60 -ErrorAction Stop } catch {}
+$ok = $false
+for ($i = 0; $i -lt 40 -and -not $ok; $i++) {
+  try { Move-Item -LiteralPath $New -Destination $Target -Force -ErrorAction Stop; $ok = $true }
+  catch { Start-Sleep -Milliseconds 500 }
+}
+if ($ok -and ($Current -ne $Target)) { Remove-Item -LiteralPath $Current -Force }
+"$(Get-Date -Format o) ok=$ok target=$Target" | Out-File -LiteralPath $log -Append -Encoding utf8
+if ($ok) { Start-Process -FilePath $Target } else { Start-Process -FilePath $Current }
+''';
 
 class _Cancelled implements Exception {
   const _Cancelled();

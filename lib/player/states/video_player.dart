@@ -412,20 +412,26 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
           lastSubtitle = settings.state.lastSubtitles;
         }
 
+        // субтитры — через локальный сервер: он добавляет пароль своего сервера (раньше при
+        // закрытом паролем сайте субтитры не грузились) и убирает повторы автоматических
+        final subtitles = <BetterPlayerSubtitlesSource>[];
+        for (final s in newState.video!.captions) {
+          // без сервера адрес субтитров полный (YouTube), со своим сервером — путь на нём
+          final up = s.url.startsWith('http') ? s.url : '$baseUrl${s.url}';
+          subtitles.add(BetterPlayerSubtitlesSource(
+              type: BetterPlayerSubtitlesSourceType.network,
+              urls: [await CtHlsLocal.subtitleUrl(up, {...?server.headersForUrl(up)})],
+              name: s.label,
+              selectedByDefault: s.label == lastSubtitle));
+        }
+
         betterPlayerDataSource = BetterPlayerDataSource(
           BetterPlayerDataSourceType.network,
           videoUrl,
           headers: streamHeaders,
           videoFormat: format,
           liveStream: newState.video!.liveNow,
-          subtitles: newState.video!.captions
-              .map((s) => BetterPlayerSubtitlesSource(
-                  type: BetterPlayerSubtitlesSourceType.network,
-                  // без сервера адрес субтитров полный (YouTube), со своим сервером — путь на нём
-                  urls: [s.url.startsWith('http') ? s.url : '$baseUrl${s.url}'],
-                  name: s.label,
-                  selectedByDefault: s.label == lastSubtitle))
-              .toList(),
+          subtitles: subtitles,
           resolutions: resolutions.isNotEmpty ? resolutions : null,
           // старт по первым ~0,6 с данных (по умолчанию ExoPlayer ждёт 2,5 с буфера — это и есть пауза перед стартом).
           // 1440p/4K: VP9 15–40 Мбит/с — буфер длиннее и старт после 1,5 с, иначе на Wi-Fi подкачки

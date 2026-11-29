@@ -28,6 +28,9 @@ Future<List<CtSponsorSeg>> ctLoadSponsorSegments(String videoId) async {
 
 String ctSponsorSkipText(CtSponsorSeg s) => 'Пропущен фрагмент «${ctSponsorLabel(s.type)}»';
 
+/// Ролик целиком помечен в SponsorBlock (например, весь — реклама).
+String ctSponsorFullText(CtSponsorSeg s) => 'Весь ролик отмечен как «${ctSponsorLabel(s.type)}»';
+
 /// Сообщение в кадре о пропущенном фрагменте SponsorBlock (как в SmartTube).
 final ctSponsorToast = ValueNotifier<String?>(null);
 Timer? _hide;

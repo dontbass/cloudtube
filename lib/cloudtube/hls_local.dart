@@ -28,13 +28,14 @@ class CtHlsLocal {
     final s = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     _srv = s;
     s.listen((req) {
+      req.response.persistentConnection = false; // ffmpeg и keep-alive не дружат
       final name = req.uri.pathSegments.isNotEmpty ? req.uri.pathSegments.last : '';
       if (req.uri.pathSegments.length == 2 && req.uri.pathSegments.first == 'sub') {
         _serveSubtitle(req, name);
         return;
       }
-      if (req.uri.pathSegments.length == 4 && req.uri.pathSegments.first == 'g') {
-        _serveProxied(req, req.uri.pathSegments[1], req.uri.pathSegments[2], req.uri.pathSegments[3]);
+      if (req.uri.pathSegments.length == 3 && req.uri.pathSegments.first == 'g') {
+        _serveProxied(req, req.uri.pathSegments[1], req.uri.pathSegments[2]);
         return;
       }
       final body = _lists[name];
@@ -111,31 +112,41 @@ class CtHlsLocal {
   static final _token = List.generate(16, (_) => Random.secure().nextInt(16).toRadixString(16)).join();
   static HttpClient? _upstream;
 
-  /// User-Agent клиента, выдавшего плейлист: ссылки на куски видео часто без признака
-  /// клиента (c=…), а YouTube отдаёт их только с «своим» User-Agent.
-  static final _uas = <String>[];
+  /// Что отдаёт прокси: номер → (адрес YouTube, User-Agent, плейлист ли это).
+  /// Адреса для плеера короткие и с расширением: ffmpeg проверяет расширение каждого куска HLS
+  /// (у YouTube кусок часто без него — так прокси ставит .ts / .m4s), а длинные адреса не нужны.
+  static final _proxy = <int, (String, String, bool)>{};
+  static var _proxyN = 0;
 
-  static int _uaId(String ua) {
-    final i = _uas.indexOf(ua);
-    if (i >= 0) return i;
-    _uas.add(ua);
-    return _uas.length - 1;
-  }
-
-  /// Адрес для плеера, по которому приложение отдаст [upstream] с User-Agent [ua].
-  static Future<String> proxied(String upstream, String ua) async {
+  static Future<String> proxied(String upstream, String ua, {required bool playlist, bool fmp4 = false}) async {
     final port = await _port();
-    return 'http://127.0.0.1:$port/g/$_token/${_uaId(ua)}/${base64Url.encode(utf8.encode(upstream)).replaceAll('=', '')}';
+    final id = ++_proxyN;
+    _proxy[id] = (upstream, ua, playlist);
+    // по куску на каждые несколько секунд видео — держим с запасом, старое забываем
+    if (_proxy.length > 20000) _proxy.remove(_proxy.keys.first);
+    final String ext;
+    if (playlist) {
+      ext = 'm3u8';
+    } else {
+      final last = Uri.parse(upstream).pathSegments.lastOrNull ?? '';
+      final dot = last.lastIndexOf('.');
+      final e = dot > 0 ? last.substring(dot + 1) : '';
+      ext = e.isNotEmpty && e.length <= 8 && RegExp(r'^[A-Za-z0-9]+$').hasMatch(e) ? e : (fmp4 ? 'm4s' : 'ts');
+    }
+    return 'http://127.0.0.1:$port/g/$_token/$id.$ext';
   }
 
-  /// Мастер-плейлист HLS через прокси: выбранная звуковая дорожка (если их несколько),
-  /// все ссылки — на прокси. null — плейлист не получен.
-  static Future<String?> proxiedMaster(String videoId, String masterUrl, Map<String, String> headers) async {
+  /// Мастер-плейлист HLS через прокси: выбранная звуковая дорожка, ОДИН вариант видео
+  /// (лучший не выше [cap]; ffmpeg перед стартом открывает все плейлисты мастера — с 17
+  /// вариантами запуск затягивался), все ссылки — на прокси. null — плейлист не получен.
+  static Future<String?> proxiedMaster(String videoId, String masterUrl, Map<String, String> headers,
+      {int cap = 1080}) async {
     try {
       final r = await http.get(Uri.parse(masterUrl), headers: headers).timeout(const Duration(seconds: 8));
       if (r.statusCode != 200 || !r.body.contains('#EXT')) return null;
       final ua = headers['User-Agent'] ?? ctDirectStreamHeaders(masterUrl)['User-Agent'] ?? kCtIosUserAgent;
-      final body = await rewritePlaylist(CtAudio.filterHls(videoId, r.body), masterUrl, ua);
+      final master = ctHlsOneVariant(CtAudio.filterHls(videoId, r.body), cap);
+      final body = await rewritePlaylist(master, masterUrl, ua);
       final id = 'p${++_n}.m3u8';
       _lists[id] = body;
       if (_lists.length > 20) _lists.remove(_lists.keys.first);
@@ -149,51 +160,65 @@ class CtHlsLocal {
 
   static final _uriAttr = RegExp(r'URI="([^"]+)"');
 
-  /// Все ссылки плейлиста (строки адресов и URI="…") — на прокси, относительные — от [base].
+  /// Все ссылки плейлиста — на прокси (относительные — от [base]). Что за ссылка, решает тег:
+  /// после #EXT-X-STREAM-INF и в #EXT-X-MEDIA — плейлисты, в #EXT-X-MAP и прочих — куски.
   static Future<String> rewritePlaylist(String text, String base, String ua) async {
     final b = Uri.parse(base);
+    final fmp4 = text.contains('#EXT-X-MAP:');
     final out = <String>[];
+    var nextIsPlaylist = false;
     for (final raw in text.split('\n')) {
       final l = raw.trimRight();
       if (l.isEmpty) {
         out.add(l);
       } else if (l.startsWith('#')) {
+        // плейлисты I-кадров плееру не нужны
+        if (l.startsWith('#EXT-X-I-FRAME-STREAM-INF')) continue;
+        if (l.startsWith('#EXT-X-STREAM-INF')) nextIsPlaylist = true;
         final m = _uriAttr.firstMatch(l);
-        out.add(m == null ? l : l.replaceRange(m.start, m.end, 'URI="${await proxied(b.resolve(m.group(1)!).toString(), ua)}"'));
+        if (m == null) {
+          out.add(l);
+        } else {
+          final u = await proxied(b.resolve(m.group(1)!).toString(), ua,
+              playlist: l.startsWith('#EXT-X-MEDIA'), fmp4: fmp4);
+          out.add(l.replaceRange(m.start, m.end, 'URI="$u"'));
+        }
       } else {
-        out.add(await proxied(b.resolve(l).toString(), ua));
+        out.add(await proxied(b.resolve(l).toString(), ua, playlist: nextIsPlaylist, fmp4: fmp4));
+        nextIsPlaylist = false;
       }
     }
     return out.join('\n');
   }
 
-  static bool _isPlaylist(String url, String? type) =>
-      (type ?? '').contains('mpegurl') || url.contains('.m3u8') || url.contains('/hls_playlist/') || url.contains('/hls_variant/');
-
-  static Future<void> _serveProxied(HttpRequest req, String token, String uaId, String enc) async {
+  static Future<void> _serveProxied(HttpRequest req, String token, String file) async {
     final res = req.response;
+    // без keep-alive: у ffmpeg ошибка с повторным использованием соединений
+    // («Leaking nested connections»)
+    res.persistentConnection = false;
     try {
-      if (token != _token) {
-        res.statusCode = 403;
+      final e = _proxy[int.tryParse(file.split('.').first) ?? -1];
+      if (token != _token || e == null) {
+        res.statusCode = token != _token ? 403 : 404;
         return;
       }
-      final up = utf8.decode(base64Url.decode(base64Url.normalize(enc)));
-      final i = int.tryParse(uaId) ?? -1;
-      final ua = i >= 0 && i < _uas.length ? _uas[i] : (ctDirectStreamHeaders(up)['User-Agent'] ?? kCtIosUserAgent);
+      final (up, ua, playlist) = e;
       final client = _upstream ??= HttpClient()..autoUncompress = false;
       final rq = await client.getUrl(Uri.parse(up)).timeout(const Duration(seconds: 15));
       rq.headers.set(HttpHeaders.userAgentHeader, ua);
       final range = req.headers.value(HttpHeaders.rangeHeader);
-      if (range != null) rq.headers.set(HttpHeaders.rangeHeader, range);
+      if (range != null && !playlist) rq.headers.set(HttpHeaders.rangeHeader, range);
       final rs = await rq.close().timeout(const Duration(seconds: 15));
-      final type = rs.headers.contentType?.toString();
-      if (rs.statusCode == 200 && _isPlaylist(up, type)) {
-        final text = await rs.transform(utf8.decoder).join();
+      if (playlist && rs.statusCode == 200) {
+        final text = await rs.transform(const Utf8Decoder(allowMalformed: true)).join();
+        final body = utf8.encode(await rewritePlaylist(text, up, ua));
         res.headers.contentType = ContentType('application', 'vnd.apple.mpegurl');
-        res.write(await rewritePlaylist(text, up, ua));
+        res.contentLength = body.length;
+        res.add(body);
         return;
       }
       res.statusCode = rs.statusCode;
+      if (rs.statusCode >= 400) _log.info('прокси: YouTube ответил ${rs.statusCode}');
       for (final h in const [
         HttpHeaders.contentTypeHeader,
         HttpHeaders.contentLengthHeader,
@@ -504,4 +529,44 @@ class CtDashLocal {
     final port = await CtHlsLocal._port();
     return ('http://127.0.0.1:$port/$name', _h(v), v['url'] as String, '${v['itag']}');
   }
+}
+
+/// Мастер-плейлист с одним вариантом видео: лучший не выше [cap] (при равной высоте — 30 к/с,
+/// затем больший битрейт); звуковые дорожки (#EXT-X-MEDIA) и прочие теги остаются.
+/// Если вариантов нет — плейлист как есть.
+String ctHlsOneVariant(String master, int cap) {
+  final lines = master.split('\n');
+  int h(String l) => int.tryParse(RegExp(r'RESOLUTION=\d+x(\d+)').firstMatch(l)?.group(1) ?? '') ?? 0;
+  double fps(String l) => double.tryParse(RegExp(r'FRAME-RATE=([\d.]+)').firstMatch(l)?.group(1) ?? '') ?? 30;
+  int bw(String l) => int.tryParse(RegExp(r'[^-]BANDWIDTH=(\d+)').firstMatch(l)?.group(1) ?? '') ?? 0;
+  int? best;
+  int? lowest;
+  for (var i = 0; i < lines.length - 1; i++) {
+    final l = lines[i];
+    if (!l.startsWith('#EXT-X-STREAM-INF')) continue;
+    if (lowest == null || h(l) < h(lines[lowest])) lowest = i;
+    if (h(l) > cap) continue;
+    if (best == null) {
+      best = i;
+      continue;
+    }
+    final b = lines[best];
+    final better = h(l) > h(b) ||
+        (h(l) == h(b) && fps(l) <= 30 && fps(b) > 30) ||
+        (h(l) == h(b) && (fps(l) > 30) == (fps(b) > 30) && bw(l) > bw(b));
+    if (better) best = i;
+  }
+  final pick = best ?? lowest;
+  if (pick == null) return master;
+  final out = <String>[];
+  for (var i = 0; i < lines.length; i++) {
+    final l = lines[i];
+    if (l.startsWith('#EXT-X-STREAM-INF')) {
+      if (i == pick) out..add(l)..add(lines[i + 1]);
+      i++;
+      continue;
+    }
+    out.add(l);
+  }
+  return out.join('\n');
 }

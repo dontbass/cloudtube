@@ -240,7 +240,8 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
       uaSource = v.hlsUrl!;
       // плейлисты и куски видео — через прокси приложения: mpv (mbedTLS) серверы видео
       // googlevideo обрывают; не вышло — как раньше, напрямую
-      url = await CtHlsLocal.proxiedMaster(v.videoId, v.hlsUrl!, ctDirectStreamHeaders(v.hlsUrl!)) ??
+      url = await CtHlsLocal.proxiedMaster(v.videoId, v.hlsUrl!, ctDirectStreamHeaders(v.hlsUrl!),
+              cap: _quality?.height ?? CtPrefs.desktopQuality.value) ??
           await CtHlsLocal.audioFiltered(v.videoId, v.hlsUrl!, ctDirectStreamHeaders(v.hlsUrl!)) ??
           v.hlsUrl!;
       if (stale()) return;

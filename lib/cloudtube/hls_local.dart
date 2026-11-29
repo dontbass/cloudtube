@@ -209,11 +209,19 @@ class CtHlsLocal {
       final client = _upstream ??= HttpClient()..autoUncompress = false;
       final rq = await client.getUrl(Uri.parse(up)).timeout(const Duration(seconds: 15));
       rq.headers.set(HttpHeaders.userAgentHeader, ua);
+      // без сжатия: распаковку клиент не делает (куски отдаются плееру как есть), а плейлисты
+      // YouTube присылал в gzip — плееру уходила мешанина («parse_playlist error Invalid data»)
+      rq.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
       final range = req.headers.value(HttpHeaders.rangeHeader);
       if (range != null && !playlist) rq.headers.set(HttpHeaders.rangeHeader, range);
       final rs = await rq.close().timeout(const Duration(seconds: 15));
       if (playlist && rs.statusCode == 200) {
-        final text = await rs.transform(const Utf8Decoder(allowMalformed: true)).join();
+        // на случай, если сервер всё же сжал ответ
+        final raw = await rs.fold<List<int>>(<int>[], (a, b) => a..addAll(b));
+        final gz = (rs.headers.value(HttpHeaders.contentEncodingHeader) ?? '').contains('gzip') ||
+            (raw.length > 2 && raw[0] == 0x1f && raw[1] == 0x8b);
+        final text = utf8.decode(gz ? gzip.decode(raw) : raw, allowMalformed: true);
+        if (!text.contains('#EXT')) _log.info('прокси: не плейлист (${raw.length} байт) от $up');
         final body = utf8.encode(await rewritePlaylist(text, up, ua));
         res.headers.contentType = ContentType('application', 'vnd.apple.mpegurl');
         res.contentLength = body.length;
@@ -234,8 +242,9 @@ class CtHlsLocal {
       }
       await res.addStream(rs);
     } catch (e) {
-      // плеер оборвал загрузку (перемотка, закрытие) — это не ошибка
-      _log.fine('прокси: $e');
+      // плеер оборвал загрузку (перемотка, закрытие) — это не ошибка, но в журнал пишем:
+      // по нему видно, что не так, если видео не идёт
+      _log.info('прокси $file: $e');
       try {
         res.statusCode = 502;
       } catch (_) {}

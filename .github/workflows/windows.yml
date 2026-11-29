@@ -52,7 +52,18 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Invoke-WebRequest "https://enigmaprotector.com/assets/files/enigmavb.exe" -OutFile evb-setup.exe
+          # сайт Enigma иногда отдаёт обрезанный файл («The file or directory is corrupted») —
+          # до 4 попыток, проверка, что скачался именно exe (подпись MZ и разумный размер)
+          $ok = $false
+          for ($i = 1; $i -le 4 -and -not $ok; $i++) {
+            try {
+              Invoke-WebRequest "https://enigmaprotector.com/assets/files/enigmavb.exe" -OutFile evb-setup.exe
+              $b = [IO.File]::ReadAllBytes("evb-setup.exe")
+              $ok = $b.Length -gt 1MB -and $b[0] -eq 0x4D -and $b[1] -eq 0x5A
+            } catch { Write-Host "загрузка EVB, попытка ${i}: $_" }
+            if (-not $ok) { Start-Sleep -Seconds (10 * $i) }
+          }
+          if (-not $ok) { throw "установщик Enigma Virtual Box не скачался" }
           Start-Process .\evb-setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait
           $con = Get-ChildItem "C:\Program Files*\Enigma Virtual Box\enigmavbconsole.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $con) { $con = Get-ChildItem "C:\Program Files*" -Recurse -Filter enigmavbconsole.exe -ErrorAction SilentlyContinue | Select-Object -First 1 }

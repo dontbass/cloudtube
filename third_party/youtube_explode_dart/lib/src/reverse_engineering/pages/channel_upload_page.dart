@@ -232,20 +232,68 @@ class _InitialData extends InitialData {
     }
 
     if (isLockup) {
+      // CloudTube: у lockupViewModel название лежит в metadata/lockupMetadataViewModel/title,
+      // просмотры и дата — в строках метаданных, длительность — в значке на превью.
+      // Прежние пути (metadata/primaryText…) у YouTube не встречаются — названия были пустыми
+      // (заметно на ТВ: «Подписки» → конкретный канал).
+      final meta = video.getJson<JsonMap>('metadata/lockupMetadataViewModel');
+      final parts = <String>[
+        for (final row in meta?.getJson<List<dynamic>>(
+                'metadata/contentMetadataViewModel/metadataRows') ??
+            const [])
+          for (final part
+              in ((row as Map)['metadataParts'] as List<dynamic>?) ?? const [])
+            '${((part as Map)['text'] as Map?)?['content'] ?? ''}'
+      ].where((e) => e.isNotEmpty).toList();
+      String? badge(JsonMap v) {
+        for (final o in v.getJson<List<dynamic>>(
+                'contentImage/thumbnailViewModel/overlays') ??
+            const []) {
+          for (final b in ((o as Map)['thumbnailOverlayBadgeViewModel']
+                      as Map?)?['thumbnailBadges'] as List<dynamic>? ??
+              const []) {
+            final t = ((b as Map)['thumbnailBadgeViewModel'] as Map?)?['text'];
+            if (t is String && t.contains(':')) return t;
+          }
+          final t = ((o as Map)['thumbnailBottomOverlayViewModel'] as Map?);
+          for (final b in (t?['badges'] as List<dynamic>?) ?? const []) {
+            final tx =
+                ((b as Map)['thumbnailBadgeViewModel'] as Map?)?['text'];
+            if (tx is String && tx.contains(':')) return tx;
+          }
+        }
+        return null;
+      }
+
+      final views = parts.firstWhereOrNull((e) => RegExp(r'\d').hasMatch(e) &&
+          !RegExp(r'ago|назад|day|week|month|year|hour|minute|дн|нед|мес|год|час|мин')
+              .hasMatch(e.toLowerCase()));
+      final published = parts.firstWhereOrNull((e) => e != views);
       return ChannelVideo(
         VideoId(video.getJson<String>(
-            'rendererContext/commandContext/onTap/innertubeCommand/watchEndpoint/videoId')!),
-        video.getJson<String>('metadata/primaryText/content') ?? '',
-        video
-                .getJson<String>(
-                    'imageOverlays/0/thumbnailOverlayTimeStatusRenderer/text/simpleText')
+                'rendererContext/commandContext/onTap/innertubeCommand/watchEndpoint/videoId') ??
+            video.getT<String>('contentId')!),
+        meta?.getJson<String>('title/content') ??
+            video.getJson<String>('metadata/primaryText/content') ??
+            '',
+        (badge(video) ??
+                    video.getJson<String>(
+                        'imageOverlays/0/thumbnailOverlayTimeStatusRenderer/text/simpleText'))
                 ?.toDuration() ??
             Duration.zero,
         video.getJson<String>(
+                'contentImage/thumbnailViewModel/image/sources/0/url') ??
+            video.getJson<String>(
                 'thumbnailViewModel/thumbnailViewModel/image/sources/0/url') ??
             '',
-        video.getJson<String>('metadata/metadataParts/1/text/content') ?? '',
-        video.getJson<String>('metadata/metadataText/content').parseInt() ?? 0,
+        published ??
+            video.getJson<String>('metadata/metadataParts/1/text/content') ??
+            '',
+        (views ?? video.getJson<String>('metadata/metadataText/content'))
+                .parseIntWithUnits() ??
+            (views ?? video.getJson<String>('metadata/metadataText/content'))
+                .parseInt() ??
+            0,
       );
     }
 

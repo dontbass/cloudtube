@@ -45,7 +45,10 @@ class CtHlsLocal {
         req.response.headers.contentType = name.endsWith('.mpd')
             ? ContentType('application', 'dash+xml', charset: 'utf-8')
             : ContentType('application', 'vnd.apple.mpegurl');
-        req.response.write(body);
+        // с длиной: без неё плеер считал плейлист «неперематываемым потоком»
+        final bytes = utf8.encode(body);
+        req.response.contentLength = bytes.length;
+        req.response.add(bytes);
       }
       req.response.close();
     });

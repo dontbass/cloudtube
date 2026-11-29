@@ -225,7 +225,6 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
       await np.setProperty('demuxer-lavf-probesize', '1000000');
       await np.setProperty('cache', 'yes');
       await np.setProperty('demuxer-readahead-secs', '20');
-      await np.setProperty('force-seekable', 'yes');
     }
     if (np is NativePlayer && ctCaFile != null) {
       await np.setProperty('tls-ca-file', ctCaFile!);
@@ -267,6 +266,12 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
     } else {
       if (mounted) setState(() => _error = 'У видео нет потоков');
       return;
+    }
+    if (np is NativePlayer) {
+      // HLS через прокси приложения перематывается сам (по кускам); force-seekable для него
+      // заставлял mpv делать файловый кеш «неперематываемого» плейлиста — тот не создавался
+      // («Failed to create file cache») и видео не открывалось. Для остальных потоков — как было.
+      await np.setProperty('force-seekable', url.startsWith('http://127.0.0.1') ? 'no' : 'yes');
     }
     // заголовки сервера (вход на сайт и т. п.) — только для ссылок на сам сервер:
     // раньше они уходили и на googlevideo в режиме «напрямую»

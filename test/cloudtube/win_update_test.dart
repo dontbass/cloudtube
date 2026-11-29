@@ -4,25 +4,24 @@ import 'package:cloudtube/cloudtube/updater.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('замена exe: старый уходит в .old.exe, новый — на постоянное имя', () async {
+  test('копирование с повторами: ждёт, пока файл освободится', () async {
     final d = await Directory.systemTemp.createTemp('ctupd');
-    final exe = File('${d.path}/CloudTube.exe')..writeAsStringSync('old');
-    final fresh = File('${d.path}/fresh.bin')..writeAsStringSync('new');
-    await ctWinReplace(current: exe, target: File('${d.path}/CloudTube.exe'), fresh: fresh);
-    expect(File('${d.path}/CloudTube.exe').readAsStringSync(), 'new');
-    expect(File('${d.path}/CloudTube.old.exe').readAsStringSync(), 'old');
+    final src = File('${d.path}/new.exe')..writeAsStringSync('new');
+    final dst = File('${d.path}/CloudTube.exe')..writeAsStringSync('old');
+    expect(await ctCopyWithRetry(src, dst, tries: 3, delay: const Duration(milliseconds: 10)), isTrue);
+    expect(dst.readAsStringSync(), 'new');
+    // некуда копировать (папки нет) — после попыток false, без исключения
+    expect(await ctCopyWithRetry(src, File('${d.path}/нет/CloudTube.exe'), tries: 2, delay: Duration.zero), isFalse);
     await d.delete(recursive: true);
   });
 
-  test('запущены как CloudTube.old.exe: новый кладётся на CloudTube.exe', () async {
-    final d = await Directory.systemTemp.createTemp('ctupd');
-    final running = File('${d.path}/CloudTube.old.exe')..writeAsStringSync('running');
-    File('${d.path}/CloudTube.exe').writeAsStringSync('stale');
-    final fresh = File('${d.path}/fresh.bin')..writeAsStringSync('new');
-    await ctWinReplace(current: running, target: File('${d.path}/CloudTube.exe'), fresh: fresh);
-    expect(File('${d.path}/CloudTube.exe').readAsStringSync(), 'new');
-    expect(running.readAsStringSync(), 'running');
+  test('обычный запуск — не обновление', () async {
+    expect(await ctWinFinishUpdate(const []), isFalse);
+    expect(await ctWinFinishUpdate(const ['--other']), isFalse);
+  });
+
+  test('имена остатков прошлых обновлений сводятся к CloudTube.exe', () {
     expect(ctWinCanonicalName('CloudTube.1795944625123.old.exe'), 'CloudTube.exe');
-    await d.delete(recursive: true);
+    expect(ctWinCanonicalName('CloudTube.new.exe'), 'CloudTube.exe');
   });
 }

@@ -299,9 +299,8 @@ class CtUpdater {
   }
 
   /// Обновление Windows: новый exe скачивается в папку данных программы и проверяется
-  /// (размер и sha256 с GitHub). Затем запущенный exe переименовывается в «…old.exe», новый
-  /// копируется на постоянное имя CloudTube.exe (ярлыки указывают на путь — он прежний),
-  /// программа перезапускается. Остатки «…old.exe» убирает следующий запуск.
+  /// (размер и sha256 с GitHub), затем запускается с --ct-replace и после выхода этой версии
+  /// сам встаёт на постоянное имя CloudTube.exe (см. [ctWinFinishUpdate]).
   static Future<void> _windowsUpdate(BuildContext context, CtRelease rel) async {
     final exe = File(Platform.resolvedExecutable);
     final dir = exe.parent.path;
@@ -385,12 +384,11 @@ class CtUpdater {
         final have = (await crypto.sha256.bind(fresh.openRead()).first).toString();
         if (have != want) throw 'скачанный файл повреждён (контрольная сумма не совпала)';
       }
-      // Подмена прямо отсюда, без вспомогательных скриптов (скрытый PowerShell блокировала
-      // защита Windows — файл не заменялся). Запущенный exe Windows удалить не даёт, а
-      // переименовать — даёт: он уходит в «…old.exe» (уберёт следующий запуск), новый
-      // копируется на постоянное имя. Ярлыки указывают на путь, а он не меняется.
-      await ctWinReplace(current: exe, target: target, fresh: fresh);
-      await Process.start(target.path, const [], mode: ProcessStartMode.detached);
+      // Подменяет новая версия сама: запускается из папки загрузки с --ct-replace, ждёт выхода
+      // этой (упакованный Enigma Virtual Box exe держит свой файл открытым — ни заменить, ни
+      // переименовать его, пока программа запущена, нельзя), копирует себя на постоянное имя
+      // и перезапускается. Без скриптов: скрытый PowerShell блокировала защита Windows.
+      await Process.start(fresh.path, ['--ct-replace', target.path], mode: ProcessStartMode.detached);
       exit(0);
     } catch (e) {
       nav.pop();
@@ -415,31 +413,38 @@ String ctWinCanonicalName(String name) {
   return '${base.isEmpty ? 'CloudTube' : base}.exe';
 }
 
-/// Подменить exe: [current] (запущенный) переименовывается в свободное имя «…old.exe»,
-/// [fresh] копируется на [target]. При ошибке всё возвращается как было.
-Future<void> ctWinReplace({required File current, required File target, required File fresh}) async {
-  final dir = target.parent.path;
-  final base = target.uri.pathSegments.last.replaceFirst(RegExp(r'\.exe$', caseSensitive: false), '');
-  File? moved;
-  if (await current.exists() && current.path.toLowerCase() == target.path.toLowerCase()) {
-    // свободное имя для старого файла: прошлый .old.exe может быть ещё занят
-    var old = File('$dir${Platform.pathSeparator}$base.old.exe');
-    try {
-      if (await old.exists()) await old.delete();
-    } catch (_) {
-      old = File('$dir${Platform.pathSeparator}$base.${DateTime.now().millisecondsSinceEpoch}.old.exe');
-    }
-    moved = await current.rename(old.path);
-  } else if (await target.exists()) {
-    // запущены под другим именем (CloudTube.old.exe) — на постоянном месте лежит не запущенный файл
-    await target.delete();
-  }
+/// Вторая половина обновления Windows: это новая версия, запущенная из папки загрузки с
+/// `--ct-replace <путь>`. Ждёт, пока старая закроется (до 60 с), копирует себя на её место,
+/// запускает и выходит; окно не показывается (оно появляется только после первого кадра).
+/// Итог — в update.log рядом. false — это обычный запуск.
+Future<bool> ctWinFinishUpdate(List<String> args) async {
+  final i = args.indexOf('--ct-replace');
+  if (!Platform.isWindows || i < 0 || i + 1 >= args.length) return false;
+  final target = File(args[i + 1]);
+  final self = File(Platform.resolvedExecutable);
+  final ok = await ctCopyWithRetry(self, target, tries: 120, delay: const Duration(milliseconds: 500));
   try {
-    await fresh.copy(target.path);
-  } catch (e) {
-    if (moved != null) await moved.rename(target.path); // вернуть как было
-    rethrow;
+    File('${self.parent.path}${Platform.pathSeparator}update.log').writeAsStringSync(
+        '${DateTime.now().toIso8601String()} ok=$ok ${self.path} -> ${target.path}\n',
+        mode: FileMode.append);
+  } catch (_) {}
+  // не вышло — запускаем прежнюю версию: она предложит обновиться снова
+  await Process.start(target.path, const [], mode: ProcessStartMode.detached);
+  exit(0);
+}
+
+/// Копировать [src] поверх [dst], пока не получится: файл старой версии занят, пока она
+/// не закрылась (а сразу после — бывает, ещё держит антивирус).
+Future<bool> ctCopyWithRetry(File src, File dst, {int tries = 120, Duration delay = const Duration(milliseconds: 500)}) async {
+  for (var n = 0; n < tries; n++) {
+    try {
+      await src.copy(dst.path);
+      return true;
+    } catch (_) {
+      await Future.delayed(delay);
+    }
   }
+  return false;
 }
 
 class _Cancelled implements Exception {

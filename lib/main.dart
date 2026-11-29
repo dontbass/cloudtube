@@ -16,6 +16,7 @@ import 'cloudtube/tv_mouse.dart';
 import 'cloudtube/perf.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'cloudtube/updater.dart' show ctWinFinishUpdate;
 import 'package:cloudtube/cloudtube/theme.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_displaymode/flutter_displaymode.dart';
@@ -51,8 +52,10 @@ late MediaHandler mediaHandler;
 
 final Logger log = Logger('main');
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Windows: запуск новой версии, чтобы заменить файл старой (обновление) — без интерфейса
+  if (await ctWinFinishUpdate(args)) return;
   CtPerf.appStarted();
   Logger.root.level =
       kDebugMode ? Level.FINEST : Level.INFO; // defaults to Level.INFO

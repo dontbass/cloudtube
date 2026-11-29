@@ -294,7 +294,7 @@ class CtHlsLocal {
           req.response.statusCode = r.statusCode;
           return;
         }
-        body = ctCleanAsrVtt(utf8.decode(_utf8(r)Bytes, allowMalformed: true));
+        body = ctCleanAsrVtt(utf8.decode(r.bodyBytes, allowMalformed: true));
         _subCache[id] = body;
         if (_subCache.length > 10) _subCache.remove(_subCache.keys.first);
       }

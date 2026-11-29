@@ -50,7 +50,7 @@ Future<void> ctDownloadHls(
         try {
           final r = await client.get(Uri.parse(segs[i]), headers: headers).timeout(const Duration(seconds: 30));
           if (r.statusCode == 200) {
-            bytes = _utf8(r)Bytes;
+            bytes = r.bodyBytes;
           } else if (attempt == 3) {
             throw 'YouTube ответил ${r.statusCode} на кусок ${i + 1} из ${segs.length}';
           }

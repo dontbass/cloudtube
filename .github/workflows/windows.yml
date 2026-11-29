@@ -48,19 +48,28 @@ jobs:
 
       # Один файл CloudTube.exe: Enigma Virtual Box «зашивает» библиотеки и папку data внутрь exe —
       # при запуске ничего не распаковывается на диск, программа видит файлы как настоящие.
+      - name: Кеш установщика Enigma Virtual Box
+        uses: actions/cache@v4
+        with:
+          path: evb-setup.exe
+          key: evb-setup-v1
+
       - name: Single exe (Enigma Virtual Box)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # сайт Enigma иногда отдаёт обрезанный файл («The file or directory is corrupted») —
-          # до 4 попыток, проверка, что скачался именно exe (подпись MZ и разумный размер)
-          $ok = $false
-          for ($i = 1; $i -le 4 -and -not $ok; $i++) {
-            try {
-              Invoke-WebRequest "https://enigmaprotector.com/assets/files/enigmavb.exe" -OutFile evb-setup.exe
-              $b = [IO.File]::ReadAllBytes("evb-setup.exe")
-              $ok = $b.Length -gt 1MB -and $b[0] -eq 0x4D -and $b[1] -eq 0x5A
-            } catch { Write-Host "загрузка EVB, попытка ${i}: $_" }
+          # Установщик Enigma: сначала из кеша Actions (сайт отдаёт обрезанный файл через раз),
+          # иначе curl с повторами и докачкой; годен, только если цела цифровая подпись exe
+          function Test-Evb { (Test-Path evb-setup.exe) -and ((Get-AuthenticodeSignature evb-setup.exe).Status -eq 'Valid') }
+          $ok = Test-Evb
+          Write-Host "EVB из кеша: $ok"
+          for ($i = 1; $i -le 6 -and -not $ok; $i++) {
+            if ($i -gt 1) { Remove-Item evb-setup.exe -ErrorAction SilentlyContinue }
+            & curl.exe -L --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 5 -C - -A "Mozilla/5.0" `
+              -o evb-setup.exe "https://enigmaprotector.com/assets/files/enigmavb.exe"
+            $size = if (Test-Path evb-setup.exe) { (Get-Item evb-setup.exe).Length } else { 0 }
+            $ok = Test-Evb
+            Write-Host "загрузка EVB, попытка ${i}: $size байт, подпись: $ok"
             if (-not $ok) { Start-Sleep -Seconds (10 * $i) }
           }
           if (-not $ok) { throw "установщик Enigma Virtual Box не скачался" }

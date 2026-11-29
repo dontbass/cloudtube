@@ -133,12 +133,12 @@ Future<CtStreamChoice> ctPickStream(CtStreamRequest r) async {
   final dubUrl = CtHlsLocal.visionHls(r.videoId) ?? (isHls ? url : null);
   final dubHeaders = dubUrl == null ? headers : <String, String>{...?r.serverHeaders(dubUrl), ...ctDirectStreamHeaders(dubUrl)};
   final dashOneTrack = r.tvDirect && !r.noOwnDash && dubUrl != null && CtDashLocal.audioTrackCount(r.videoId) == 1;
-  if (dashOneTrack && CtAudio.prefersDub) await CtHlsLocal.probeAudio(r.videoId, dubUrl!, dubHeaders);
+  if (dashOneTrack && CtAudio.prefersDub) await CtHlsLocal.probeAudio(r.videoId, dubUrl, dubHeaders);
   if (r.tvDirect && !r.noOwnDash && !CtAudio.needsHls(r.videoId)) {
     final d = await CtDashLocal.build(r.videoId, cap: r.cap, itag: r.itag);
     if (d != null) {
       if (dashOneTrack && CtAudio.tracks(r.videoId).length < 2) {
-        unawaited(CtHlsLocal.probeAudio(r.videoId, dubUrl!, dubHeaders));
+        unawaited(CtHlsLocal.probeAudio(r.videoId, dubUrl, dubHeaders));
       }
       final f = CtDashLocal.formats(r.videoId).where((f) => '${f['itag']}' == d.$4).firstOrNull;
       return CtStreamChoice(

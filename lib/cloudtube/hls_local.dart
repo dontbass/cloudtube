@@ -148,7 +148,16 @@ class CtHlsLocal {
       final r = await http.get(Uri.parse(masterUrl), headers: headers).timeout(const Duration(seconds: 8));
       if (r.statusCode != 200 || !r.body.contains('#EXT')) return null;
       final ua = headers['User-Agent'] ?? ctDirectStreamHeaders(masterUrl)['User-Agent'] ?? kCtIosUserAgent;
-      final master = ctHlsOneVariant(CtAudio.filterHls(videoId, r.body), cap);
+      final filtered = CtAudio.filterHls(videoId, r.body);
+      hlsHeights[videoId] = ({
+        for (final m in RegExp(r'#EXT-X-STREAM-INF[^\n]*RESOLUTION=\d+x(\d+)').allMatches(filtered)) int.parse(m.group(1)!)
+      }.toList()
+        ..sort((a, b) => b.compareTo(a)));
+      final master = ctHlsOneVariant(filtered, cap);
+      final pick = RegExp(r'#EXT-X-STREAM-INF[^\n]*').firstMatch(master)?.group(0) ?? '';
+      final ph = RegExp(r'RESOLUTION=\d+x(\d+)').firstMatch(pick)?.group(1);
+      final pf = double.tryParse(RegExp(r'FRAME-RATE=([\d.]+)').firstMatch(pick)?.group(1) ?? '') ?? 0;
+      if (ph != null) hlsPicked[videoId] = '${ph}p${pf > 30 ? pf.round() : ''}';
       final body = await rewritePlaylist(master, masterUrl, ua);
       final id = 'p${++_n}.m3u8';
       _lists[id] = body;
@@ -310,6 +319,21 @@ class CtHlsLocal {
   }
 
   static String? visionHls(String videoId) => _visionHls[videoId];
+
+  /// HLS-мастер клиента iOS: у него варианты с видео и звуком вместе — для скачивания на Windows.
+  static final _iosHls = <String, String>{};
+
+  static void rememberIosHls(String videoId, String url) {
+    _iosHls[videoId] = url;
+    if (_iosHls.length > 30) _iosHls.remove(_iosHls.keys.first);
+  }
+
+  static String? iosHls(String videoId) => _iosHls[videoId];
+
+  /// Качества HLS ролика (высоты, по убыванию) и выбранное для плеера («1080p60») — для меню
+  /// «Качество» на Windows.
+  static final hlsHeights = <String, List<int>>{};
+  static final hlsPicked = <String, String>{};
 
   /// Только узнать звуковые дорожки из HLS-мастера (для меню «Звук», когда свой DASH отдал одну).
   static Future<void> probeAudio(String videoId, String masterUrl, Map<String, String> headers) async {

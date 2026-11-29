@@ -43,16 +43,12 @@ sealed class DownloadedVideo with _$DownloadedVideo implements IdedVideo {
   Future<String> get effectivePath async {
     Directory dir = await _getDownloadFolder();
 
-    if (audioOnly) {
-      return "${dir.path}/$videoId.webm";
-    } else {
-      final path = "${dir.path}/$videoId.webm";
-      if (!await File(path).exists()) {
-        return "${dir.path}/$videoId.mp4";
-      }
-
-      return path;
+    // .webm (Android), .ts (Windows без сервера), .mp4 (Windows со своим сервером, старые версии)
+    for (final ext in audioOnly ? const ['webm', 'ts'] : const ['webm', 'ts', 'mp4']) {
+      final path = "${dir.path}/$videoId.$ext";
+      if (await File(path).exists()) return path;
     }
+    return "${dir.path}/$videoId.${audioOnly ? 'webm' : 'mp4'}";
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)

@@ -42,10 +42,10 @@ class CtYtFast {
   }
 
   /// Ответ «player» от указанного клиента или null, если видео ему недоступно.
-  static Future<Map<String, dynamic>?> player(String id, yt.YoutubeApiClient c) async {
+  static Future<Map<String, dynamic>?> player(String id, yt.YoutubeApiClient c, {bool visitor = true}) async {
     final cl = Map<String, dynamic>.from(c.payload['context']['client'] as Map);
     final name = cl['clientName'];
-    if (name == 'IOS') {
+    if (name == 'IOS' && visitor) {
       final v = await visitorData();
       if (v != null) cl['visitorData'] = v;
     }
@@ -236,7 +236,13 @@ class CtYtFast {
   static Future<Map<String, dynamic>?> video(String id) async {
     final sw = Stopwatch()..start();
     CtTrace.mark('адаптер: запросы к YouTube');
-    final iosF = player(id, yt.YoutubeApiClient.ios).catchError((e) {
+    // iOS иногда отвечает без HLS-мастера, если запрос привязан к visitorData, — тогда
+    // повторяем без него (так делает Stream Tube); раньше в этом случае шёл медленный запасной путь
+    final iosF = player(id, yt.YoutubeApiClient.ios).then((r) async {
+      if (r == null || (r['streamingData'] as Map?)?['hlsManifestUrl'] != null) return r;
+      CtTrace.mark('адаптер: iOS без HLS — повтор без visitorData');
+      return await player(id, yt.YoutubeApiClient.ios, visitor: false) ?? r;
+    }).catchError((e) {
       _log.info('ios $id: $e');
       return null;
     });
@@ -352,6 +358,9 @@ class CtYtFast {
             if (f['audioTrack'] is Map) 'audioTrack': f['audioTrack'],
           }
     ];
+    // HLS-мастер VISIONOS: дорожки дубляжа для меню «Звук» и их воспроизведение (ТВ)
+    final visHls = (vis?['streamingData'] as Map?)?['hlsManifestUrl'];
+    if (visHls is String) CtHlsLocal.rememberVisionHls(id, visHls);
     // сырые форматы (с initRange/indexRange) — для своего DASH на ТВ
     CtDashLocal.remember(id, sdAdaptive['adaptiveFormats'] as List?, (j['lengthSeconds'] as int) * 1000);
     if (j['hlsUrl'] == null && (j['formatStreams'] as List).isEmpty) {

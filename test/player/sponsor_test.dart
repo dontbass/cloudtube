@@ -68,9 +68,45 @@ void main() {
         {'category': 'selfpromo', 'segment': [50, 'x']},
         'мусор',
       ]);
-      expect(segs.map((e) => e.type), [SponsorSegmentType.sponsor, SponsorSegmentType.musicOffTopic]);
+      expect(segs.map((e) => e.type),
+          [SponsorSegmentType.sponsor, SponsorSegmentType.musicOffTopic, SponsorSegmentType.filler]);
       expect(segs.first.startMs, 1500);
       expect(segs.first.endMs, 3000);
+      expect(segs.last.action, 'mute');
+    });
+
+    test('приватный ответ по префиксу хеша: берём только свой ролик', () {
+      final segs = CtSponsorSkipper.parseHashed([
+        {
+          'videoID': 'другой',
+          'segments': [
+            {'category': 'sponsor', 'actionType': 'skip', 'segment': [1, 2]}
+          ]
+        },
+        {
+          'videoID': 'abc',
+          'segments': [
+            {'category': 'intro', 'actionType': 'skip', 'segment': [3, 4]}
+          ]
+        },
+      ], 'abc');
+      expect(segs.map((e) => e.type), [SponsorSegmentType.intro]);
+      expect(CtSponsorSkipper.parseHashed(const [], 'abc'), isEmpty);
+    });
+  });
+
+  group('заглушить и «весь ролик»', () {
+    test('mute не перематывает, а глушит; full только сообщается', () {
+      final k = CtSponsorSkipper()
+        ..setSegments(const [
+          CtSponsorSeg(10000, 20000, SponsorSegmentType.filler, 'mute'),
+          CtSponsorSeg(0, 0, SponsorSegmentType.sponsor, 'full'),
+        ]);
+      const total = Duration(minutes: 5);
+      expect(k.check(const Duration(seconds: 15), total), isNull);
+      expect(k.shouldMute(const Duration(seconds: 15)), isTrue);
+      expect(k.shouldMute(const Duration(seconds: 25)), isFalse);
+      expect(k.fullVideo?.type, SponsorSegmentType.sponsor);
     });
   });
 }

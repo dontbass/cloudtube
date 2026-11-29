@@ -32,7 +32,9 @@ class CtAudioTrack {
   String get baseLang => lang.split(RegExp('[-_]')).first.toLowerCase();
 
   static bool _isOriginal(String xtags, String name) =>
-      xtags.contains('acont=original') || RegExp('original|оригинал', caseSensitive: false).hasMatch(name);
+      xtags.contains('acont=original') ||
+      // подписи YouTube на разных языках (как в Stream Tube)
+      RegExp(r'original|orijinal|\(orig\)|оригинал|原声|オリジナル|원본|الأصلية', caseSensitive: false).hasMatch(name);
 
   static bool _isAutoDub(String xtags, String name) =>
       xtags.contains('dubbed-auto') || RegExp(r'auto[- ]?dub|автодубл|автоматическ', caseSensitive: false).hasMatch(name);
@@ -181,6 +183,14 @@ class CtAudio {
       RegExp('$name=([^,]*)').firstMatch(line)?.group(1) ??
       '';
 
+  static String _decoded(String l) {
+    try {
+      return Uri.decodeComponent(l);
+    } catch (_) {
+      return l;
+    }
+  }
+
   static bool _isAudioMedia(String l) => l.startsWith('#EXT-X-MEDIA') && l.contains('TYPE=AUDIO');
 
   static String _hlsId(String l) {
@@ -195,9 +205,10 @@ class CtAudio {
       if (!_isAudioMedia(l)) continue;
       final id = _hlsId(l);
       if (id.isEmpty || out.containsKey(id)) continue;
-      final xt = _attr(l, 'YT-EXT-XTAGS');
+      // у VISIONOS признаки дорожки бывают только в адресе (…xtags=acont%3Doriginal…)
+      final xt = '${_attr(l, 'YT-EXT-XTAGS')} ${_decoded(l)}';
       final name = _attr(l, 'NAME');
-      out[id] = CtAudioTrack(id, name, _attr(l, 'LANGUAGE'),
+      out[id] = CtAudioTrack(id, name, _attr(l, 'LANGUAGE').replaceFirst(RegExp(r'-orig$'), ''),
           original: CtAudioTrack._isOriginal(xt, name),
           autoDub: CtAudioTrack._isAutoDub(xt, name),
           isDefault: _attr(l, 'DEFAULT') == 'YES');

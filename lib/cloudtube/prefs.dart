@@ -68,6 +68,12 @@ abstract final class CtPrefs {
   /// Качество в плеере Windows: последнее выбранное (по умолчанию 1080p).
   static final desktopQuality = _int('ct-desktop-quality', 1080, min: 144, max: 2160);
 
+  /// Субтитры на ПК: название дорожки, выбранной в прошлый раз (пусто — выключены).
+  static final desktopSubtitles = _string('ct-desktop-subtitles');
+
+  /// Свой сервер SponsorBlock (пусто — https://sponsor.ajay.app).
+  static final sponsorServer = _string('ct-sponsor-server');
+
   /// Масштаб интерфейса на ТВ.
   static final tvScale = _double('ct-tv-scale', 0.8, min: 0.5, max: 1.0);
 

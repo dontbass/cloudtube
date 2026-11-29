@@ -10,6 +10,7 @@ import '../globals.dart';
 import '../router.dart';
 import '../settings/models/db/server.dart';
 import '../videos/models/video.dart';
+import '../videos/models/caption.dart';
 import '../videos/models/adaptive_format.dart';
 import 'platform.dart';
 import 'direct.dart';
@@ -117,6 +118,10 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
   bool _recovering = false;
   int _playGen = 0;
   double _lastVol = 100;
+  // выбранные субтитры (раньше на ПК субтитров не было вовсе); запоминаются по названию
+  Caption? _sub;
+  bool _sbMuted = false;
+  double _sbVol = 100;
 
   @override
   void initState() {
@@ -169,6 +174,9 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
       final v = await service.getVideo(widget.video.videoId);
       if (!mounted) return;
       _full = v;
+      // субтитры, выбранные в прошлый раз (по названию дорожки)
+      final lastSub = CtPrefs.desktopSubtitles.value;
+      _sub = lastSub.isEmpty ? null : v.captions.where((c) => c.label == lastSub).firstOrNull;
       // качества видео: лучший поток на каждую высоту, до 4K
       final byHeight = <int, _Quality>{};
       for (final f in v.adaptiveFormats ?? const <AdaptiveFormat>[]) {
@@ -186,7 +194,11 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
           : _qualities.firstWhere((q) => q.height <= CtPrefs.desktopQuality.value, orElse: () => _qualities.last);
       setState(() {});
       unawaited(ctLoadSponsorSegments(v.videoId).then((segs) {
-        if (mounted && _full?.videoId == v.videoId) _sponsor.setSegments(segs);
+        if (mounted && _full?.videoId == v.videoId) {
+          _sponsor.setSegments(segs);
+          final full = _sponsor.fullVideo;
+          if (full != null) ctShowSponsorToast(ctSponsorFullText(full));
+        }
       }));
       unawaited(_rememberInHistory(v));
       // продолжить с места, где остановились (как на телефоне): 0 % < прогресс < 90 %
@@ -269,6 +281,7 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
     _guard.start();
     if (audio == null) {
       await _player.open(Media(url, httpHeaders: headers, start: at));
+      unawaited(_applySub());
       return;
     }
     // Отдельная звуковая дорожка: сначала открываем видео на паузе, потом добавляем звук
@@ -286,6 +299,31 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
       }
     }
     await _player.play();
+    unawaited(_applySub());
+  }
+
+  /// Субтитры — через локальный сервер (пароль своего сервера, очистка автоматических).
+  Future<void> _applySub() async {
+    final c = _sub;
+    try {
+      if (c == null) {
+        await _player.setSubtitleTrack(SubtitleTrack.no());
+        return;
+      }
+      final server = await db.getCurrentlySelectedServer();
+      final up = c.url.startsWith('http') ? c.url : '${server.url}${c.url}';
+      final local = await CtHlsLocal.subtitleUrl(up, {...?server.headersForUrl(up)});
+      if (!mounted || _sub != c) return;
+      await _player.setSubtitleTrack(SubtitleTrack.uri(local, title: c.label, language: c.languageCode));
+    } catch (e) {
+      _log.info('субтитры: $e');
+    }
+  }
+
+  Future<void> _setSub(Caption? c) async {
+    setState(() => _sub = c);
+    unawaited(CtPrefs.desktopSubtitles.set(c?.label ?? ''));
+    await _applySub();
   }
 
   void _onPosition(Duration pos) {
@@ -295,6 +333,18 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
     if (skip != null) {
       _player.seek(skip.to);
       if (skip.announce) ctShowSponsorToast(ctSponsorSkipText(skip.seg));
+    }
+    // фрагмент «заглушить»: на его время звук в ноль, потом — прежняя громкость
+    final mute = _sponsor.shouldMute(pos);
+    if (mute != _sbMuted) {
+      _sbMuted = mute;
+      if (mute) {
+        _sbVol = st.volume;
+        _player.setVolume(0);
+        ctShowSponsorToast('Звук выключен на время фрагмента');
+      } else if (_player.state.volume == 0) {
+        _player.setVolume(_sbVol > 0 ? _sbVol : 100);
+      }
     }
     // прогресс — раз в 5 с: продолжение с места, полоска «просмотрено», история
     if (DateTime.now().difference(_savedAt) > const Duration(seconds: 5)) _saveProgress(pos);
@@ -406,6 +456,19 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
                 for (final t in CtAudio.tracks(v.videoId))
                   CheckedPopupMenuItem(
                       value: t, checked: t.id == CtAudio.pickedId(v.videoId), child: Text(t.label)),
+              ],
+            ),
+          // субтитры ролика (ручные и автоматические); «Выкл.» — без субтитров
+          if (v.captions.isNotEmpty)
+            PopupMenuButton<int>(
+              tooltip: 'Субтитры',
+              icon: Icon(_sub == null ? Icons.closed_caption_off_outlined : Icons.closed_caption),
+              onSelected: (i) => _setSub(i < 0 ? null : v.captions[i]),
+              itemBuilder: (_) => [
+                CheckedPopupMenuItem(value: -1, checked: _sub == null, child: const Text('Выкл.')),
+                for (var i = 0; i < v.captions.length; i++)
+                  CheckedPopupMenuItem(
+                      value: i, checked: _sub?.url == v.captions[i].url, child: Text(v.captions[i].label)),
               ],
             ),
           if (_qualities.isNotEmpty && !(ctDirectActive && (_full?.hlsUrl ?? '').isNotEmpty))

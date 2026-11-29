@@ -55,6 +55,28 @@ bool ctDirectActive = false;
 /// Забыть один ролик (при восстановлении после сбоя — свежие ссылки на потоки).
 void ctDirectForget(String id) => _CtDirect.instance._videoCache.remove(id);
 
+/// ТВ: плитка в фокусе дольше 0,7 с — заранее получаем данные видео и ссылки на потоки
+/// (как наведение курсора в Stream Tube). Нажали ОК — ролик стартует без ожидания адаптера.
+/// Только без сервера; кеш тот же (30 мин), повторный фокус ничего не запрашивает.
+void ctPrefetchVideo(String id) {
+  if (!ctDirectActive || id.isEmpty) return;
+  final seq = ++_prefetchSeq;
+  _prefetchId = id;
+  Timer(const Duration(milliseconds: 700), () {
+    if (seq != _prefetchSeq) return; // фокус ушёл дальше
+    unawaited(_CtDirect.instance._video(id).then((_) {}, onError: (_) {}));
+  });
+}
+
+var _prefetchSeq = 0;
+String? _prefetchId;
+
+/// Фокус ушёл с плитки [id] — отменить её ожидающую предзагрузку (чужую — не трогаем:
+/// порядок «потерял фокус / получил фокус» у соседних плиток не гарантирован).
+void ctPrefetchCancel(String id) {
+  if (_prefetchId == id) _prefetchSeq++;
+}
+
 bool ctIsDirectUrl(String? url) => url != null && Uri.tryParse(url)?.host == _host;
 
 /// HTTP-клиент приложения. Запросы к обычным серверам уходят как есть, а запросы к youtube.direct

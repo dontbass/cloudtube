@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 
 import '../videos/models/adaptive_format.dart';
+import 'asr_vtt.dart';
 import 'audio_tracks.dart';
 
 final _log = Logger('CtHlsLocal');
@@ -25,6 +27,10 @@ class CtHlsLocal {
     _srv = s;
     s.listen((req) {
       final name = req.uri.pathSegments.isNotEmpty ? req.uri.pathSegments.last : '';
+      if (req.uri.pathSegments.length == 2 && req.uri.pathSegments.first == 'sub') {
+        _serveSubtitle(req, name);
+        return;
+      }
       final body = _lists[name];
       if (body == null) {
         req.response.statusCode = 404;
@@ -88,6 +94,62 @@ class CtHlsLocal {
       return null;
     }
   }
+
+  // ---------- субтитры через локальный сервер ----------
+  // Плеер (ExoPlayer на Android, mpv на Windows) берёт субтитры с 127.0.0.1: сервер сам
+  // добавляет заголовки (пароль своего сервера) и очищает автоматические субтитры YouTube.
+
+  static final _subs = <String, (String, Map<String, String>)>{};
+  static final _subCache = <String, String>{};
+
+  /// Локальный адрес субтитров для плеера.
+  static Future<String> subtitleUrl(String upstream, Map<String, String> headers) async {
+    final id = 's${++_n}.vtt';
+    _subs[id] = (upstream, headers);
+    if (_subs.length > 60) _subs.remove(_subs.keys.first);
+    final port = await _port();
+    return 'http://127.0.0.1:$port/sub/$id';
+  }
+
+  static Future<void> _serveSubtitle(HttpRequest req, String id) async {
+    try {
+      var body = _subCache[id];
+      if (body == null) {
+        final e = _subs[id];
+        if (e == null) {
+          req.response.statusCode = 404;
+          return;
+        }
+        final r = await http.get(Uri.parse(e.$1), headers: e.$2).timeout(const Duration(seconds: 15));
+        if (r.statusCode != 200) {
+          req.response.statusCode = r.statusCode;
+          return;
+        }
+        body = ctCleanAsrVtt(utf8.decode(r.bodyBytes, allowMalformed: true));
+        _subCache[id] = body;
+        if (_subCache.length > 10) _subCache.remove(_subCache.keys.first);
+      }
+      req.response.headers.contentType = ContentType('text', 'vtt', charset: 'utf-8');
+      req.response.write(body);
+    } catch (e) {
+      _log.info('субтитры: $e');
+      req.response.statusCode = 502;
+    } finally {
+      await req.response.close();
+    }
+  }
+
+  /// HLS-мастер клиента VISIONOS (videoId → адрес). В нём, как и у iOS, есть все звуковые
+  /// дорожки, включая автодубляж, но он не требует токена PO; ответ VISIONOS у ТВ и так есть,
+  /// отдельный запрос к iOS ради дорожек не нужен (подсмотрено в Stream Tube).
+  static final _visionHls = <String, String>{};
+
+  static void rememberVisionHls(String videoId, String url) {
+    _visionHls[videoId] = url;
+    if (_visionHls.length > 30) _visionHls.remove(_visionHls.keys.first);
+  }
+
+  static String? visionHls(String videoId) => _visionHls[videoId];
 
   /// Только узнать звуковые дорожки из HLS-мастера (для меню «Звук», когда свой DASH отдал одну).
   static Future<void> probeAudio(String videoId, String masterUrl, Map<String, String> headers) async {

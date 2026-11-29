@@ -370,7 +370,22 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
       // раньше перематывало на 2 с дальше конца фрагмента — съедало начало следующей фразы
       seek(skip.to);
     }
+    // фрагмент «заглушить»: звук выключается на время фрагмента и возвращается после
+    final mute = _ctSponsor.shouldMute(newPosition);
+    if (mute != _ctSbMuted) {
+      _ctSbMuted = mute;
+      if (mute) {
+        _ctSbWasMuted = state.muted;
+        if (!state.muted) setMuted(true);
+        ctShowSponsorToast('Звук выключен на время фрагмента');
+      } else if (!_ctSbWasMuted) {
+        setMuted(false);
+      }
+    }
   }
+
+  bool _ctSbMuted = false;
+  bool _ctSbWasMuted = false;
 
   Future<void> _playNextNow() async {
     if (settings.state.playerRepeatMode == PlayerRepeat.repeatOne) {
@@ -849,6 +864,10 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
   Future<void> setSponsorBlock() async {
     final id = state.currentlyPlaying?.videoId;
     _ctSponsor.clear();
+    if (_ctSbMuted) {
+      _ctSbMuted = false;
+      if (!_ctSbWasMuted) setMuted(false);
+    }
     if (id == null) {
       emit(state.copyWith(sponsorSegments: const []));
       return;
@@ -857,7 +876,12 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
     // ролик уже сменился, пока ждали ответ
     if (isClosed || state.currentlyPlaying?.videoId != id) return;
     _ctSponsor.setSegments(segs);
-    emit(state.copyWith(sponsorSegments: [for (final s in segs) Pair(s.startMs, s.endMs)]));
+    final full = _ctSponsor.fullVideo;
+    if (full != null) ctShowSponsorToast(ctSponsorFullText(full));
+    emit(state.copyWith(sponsorSegments: [
+      for (final s in segs)
+        if (s.action != 'full') Pair(s.startMs, s.endMs)
+    ]));
   }
 
   void seek(Duration duration) {

@@ -278,7 +278,7 @@ class _MainScreenState extends State<MainContentScreen> {
                       leading: ctWide &&
                               context.read<SettingsCubit>().state.appLayout
                                       .where((e) => e.isPermitted(context, context.read<AppCubit>().isLoggedIn))
-                                      .length >
+                                      .length >=
                                   2
                           ? IconButton(
                               tooltip: 'Меню',
@@ -390,8 +390,11 @@ class _MainScreenState extends State<MainContentScreen> {
                         ? const CtYouPage()
                         : Row(
                       children: [
+                        // меню слева — и при двух разделах: раньше требовалось больше двух, и после
+                        // обновления со старой версии (её сохранённый список разделов в режиме
+                        // без сервера даёт два) меню на ПК пропадало
                         if (deviceType == DeviceType.tablet &&
-                            allowedPages.length > 2)
+                            allowedPages.length >= 2)
                           OrientationBuilder(
                             builder: (context, orientation) => NavigationRail(
                                 extended: ctWide

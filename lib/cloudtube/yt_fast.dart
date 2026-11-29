@@ -271,14 +271,15 @@ class CtYtFast {
       CtTrace.mark('адаптер: player ANDROID ${an != null ? 'ok' : 'нет'}');
       if (an != null) vr = an;
     }
-    // VISIONOS ждём не дольше 2,5 с: нужен для качественных адаптивных потоков (ТВ, 4K)
+    // VISIONOS ждём не дольше 2,5 с: его адаптивные потоки (ТВ, 4K) и HLS-мастер, который
+    // играет без токена PO (Windows; так по умолчанию делает Stream Tube). Раньше Windows ждал
+    // только iOS — и когда YouTube перестал отдавать ему рабочий HLS, видео не запускались.
     Map<String, dynamic>? vis;
-    if (wantAdaptive) {
-      try {
-        vis = await visF.timeout(const Duration(milliseconds: 2500));
-      } catch (_) {}
-    } else {
-      // телефон играет HLS — не ждём; потоки VISIONOS запомним, когда придут
+    try {
+      vis = await visF.timeout(const Duration(milliseconds: 2500));
+    } catch (_) {}
+    if (vis == null && !wantAdaptive) {
+      // не успел — потоки VISIONOS запомним, когда придут
       unawaited(visF.then((v) {
         final af = (v?['streamingData'] as Map?)?['adaptiveFormats'] as List?;
         if (af != null) CtDashLocal.remember(id, af, (int.tryParse('${(v?['videoDetails'] as Map?)?['lengthSeconds'] ?? 0}') ?? 0) * 1000);
@@ -317,7 +318,10 @@ class CtYtFast {
     // субтитры: раньше адаптер их не передавал — в меню был только «Default subtitles»
     j['captions'] = captions(ios) ?? captions(vr) ?? captions(vis) ?? const <Map<String, dynamic>>[];
 
-    final hls = (ios?['streamingData'] as Map?)?['hlsManifestUrl'] ?? (vr?['streamingData'] as Map?)?['hlsManifestUrl'];
+    // HLS: сначала VISIONOS (без токена PO), потом iOS, потом VR
+    final hls = (vis?['streamingData'] as Map?)?['hlsManifestUrl'] ??
+        (ios?['streamingData'] as Map?)?['hlsManifestUrl'] ??
+        (vr?['streamingData'] as Map?)?['hlsManifestUrl'];
     if (hls is String) j['hlsUrl'] = hls;
     // адаптивные потоки — от VISIONOS (не рвутся через минуту), иначе от VR/ANDROID
     final sd = (vr?['streamingData'] as Map?) ?? const {};

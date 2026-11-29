@@ -313,6 +313,10 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
       final server = await db.getCurrentlySelectedServer();
       final up = c.url.startsWith('http') ? c.url : '${server.url}${c.url}';
       final local = await CtHlsLocal.subtitleUrl(up, {...?server.headersForUrl(up)});
+      // mpv добавляет субтитры только к уже открытому файлу — ждём, пока ролик загрузится
+      for (var i = 0; i < 50 && mounted && _player.state.duration == Duration.zero; i++) {
+        await Future.delayed(const Duration(milliseconds: 100));
+      }
       if (!mounted || _sub != c) return;
       await _player.setSubtitleTrack(SubtitleTrack.uri(local, title: c.label, language: c.languageCode));
     } catch (e) {

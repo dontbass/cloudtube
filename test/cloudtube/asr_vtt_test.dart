@@ -33,9 +33,11 @@ this is a test
 ''');
   });
 
-  test('обычные субтитры не трогаем', () {
+  test('обычные субтитры не трогаем (и с цветовыми тегами)', () {
     const manual = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nПривет\nмир\n';
     expect(ctCleanAsrVtt(manual), manual);
+    const colored = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<c.colorE5E5E5>Привет</c>\nмир\n';
+    expect(ctCleanAsrVtt(colored), colored);
   });
 
   test('Windows: постоянное имя без хвостов старых обновлений', () {

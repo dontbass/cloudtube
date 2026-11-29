@@ -384,7 +384,8 @@ class CtTvSubStrip extends StatelessWidget {
 
   const CtTvSubStrip({super.key, required this.channels, required this.selected, required this.onSelect});
 
-  static const _w = 128.0, _h = 150.0;
+  // компактнее прежних 128×150: меньше «воздуха» над аватаром, ниже полоса — больше места роликам
+  static const _w = 112.0, _h = 118.0, _avatar = 56.0;
 
   @override
   Widget build(BuildContext context) {
@@ -401,41 +402,41 @@ class CtTvSubStrip extends StatelessWidget {
           height: _h,
           child: Stack(children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 14, 8, 8),
+              padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
               child: Column(children: [
                 top,
-                const SizedBox(height: 10),
+                const SizedBox(height: 6),
                 Text(label,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 14, height: 1.2, fontWeight: on ? FontWeight.w700 : FontWeight.w400)),
+                    style: TextStyle(fontSize: 13, height: 1.15, fontWeight: on ? FontWeight.w700 : FontWeight.w400)),
               ]),
             ),
             if (on)
               Positioned(
                   left: 0,
                   right: 0,
-                  bottom: 6,
+                  bottom: 3,
                   child: Center(
                       child: Container(
                           width: 26,
                           height: 3,
                           decoration:
                               BoxDecoration(color: ctAccent(colors), borderRadius: BorderRadius.circular(2))))),
-            if (fresh > 0) Positioned(top: 8, right: 8, child: _FreshBadge(fresh, size: 22)),
+            if (fresh > 0) Positioned(top: 4, right: 6, child: _FreshBadge(fresh, size: 20)),
           ]),
         ),
       );
     }
 
     return SizedBox(
-      height: _h + 16,
+      height: _h + 12,
       child: CtTvSmoothTraversal(
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           clipBehavior: Clip.none,
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
           itemCount: channels.length + 1,
           separatorBuilder: (_, __) => const SizedBox(width: 12),
           itemBuilder: (context, i) {
@@ -443,7 +444,7 @@ class CtTvSubStrip extends StatelessWidget {
               return tile(
                   on: selected == null,
                   onTap: () => onSelect(null),
-                  top: const SizedBox(height: 72, child: Icon(Icons.grid_view_rounded, size: 40)),
+                  top: const SizedBox(height: _avatar, child: Icon(Icons.grid_view_rounded, size: 32)),
                   label: 'Все');
             }
             final c = channels[i - 1];
@@ -451,7 +452,7 @@ class CtTvSubStrip extends StatelessWidget {
                 key: ValueKey(c.id),
                 on: selected == c.id,
                 onTap: () => onSelect(c.id),
-                top: CtChannelAvatar(channelId: c.id, author: c.name, size: 72, slow: true),
+                top: CtChannelAvatar(channelId: c.id, author: c.name, size: _avatar, slow: true),
                 label: c.name,
                 fresh: c.fresh);
           },

@@ -8,8 +8,10 @@
 /// субтитры не трогаются.
 library;
 
-/// Похоже на автоматические субтитры YouTube (есть теги времени внутри реплик).
-bool ctIsAsrVtt(String raw) => raw.contains('<c>') || _inlineTime.hasMatch(raw);
+/// Похоже на автоматические субтитры YouTube: внутри реплик есть теги времени слов.
+/// Только по ним: ручные субтитры тоже бывают с тегами `<c.цвет>`, их трогать нельзя
+/// (иначе от многострочной реплики осталась бы одна строка).
+bool ctIsAsrVtt(String raw) => _inlineTime.hasMatch(raw);
 
 final _inlineTime = RegExp(r'<\d{1,2}:\d{2}(?::\d{2})?\.\d{3}>');
 final _tags = RegExp(r'<[^>]*>');

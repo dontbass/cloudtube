@@ -121,6 +121,8 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
   // выбранные субтитры (раньше на ПК субтитров не было вовсе); запоминаются по названию
   Caption? _sub;
   bool _sbMuted = false;
+  // качество HLS без сервера (потолок высоты для прокси); null — из настроек
+  int? _hlsCap;
   double _sbVol = 100;
 
   @override
@@ -225,7 +227,6 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
       await np.setProperty('demuxer-lavf-probesize', '1000000');
       await np.setProperty('cache', 'yes');
       await np.setProperty('demuxer-readahead-secs', '20');
-      await np.setProperty('force-seekable', 'yes');
     }
     if (np is NativePlayer && ctCaFile != null) {
       await np.setProperty('tls-ca-file', ctCaFile!);
@@ -238,9 +239,14 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
       // без сервера: HLS от YouTube — один поток со звуком, стартует быстро; при нескольких
       // звуковых дорожках — только выбранная (по умолчанию оригинал, а не автодубляж)
       uaSource = v.hlsUrl!;
-      url = await CtHlsLocal.audioFiltered(v.videoId, v.hlsUrl!, ctDirectStreamHeaders(v.hlsUrl!)) ?? v.hlsUrl!;
+      // плейлисты и куски видео — через прокси приложения: mpv (mbedTLS) серверы видео
+      // googlevideo обрывают; не вышло — как раньше, напрямую
+      url = await CtHlsLocal.proxiedMaster(v.videoId, v.hlsUrl!, ctDirectStreamHeaders(v.hlsUrl!),
+              cap: _hlsCap ?? _quality?.height ?? CtPrefs.desktopQuality.value) ??
+          await CtHlsLocal.audioFiltered(v.videoId, v.hlsUrl!, ctDirectStreamHeaders(v.hlsUrl!)) ??
+          v.hlsUrl!;
       if (stale()) return;
-      if (CtAudio.tracks(v.videoId).length > 1) setState(() {}); // показать меню «Звук»
+      setState(() {}); // показать меню «Звук» и «Качество» (качества известны после плейлиста)
       audio = null;
     } else if (ctDirectActive && _quality != null && _audioItag != null) {
       url = (v.adaptiveFormats ?? const []).firstWhere((f) => f.itag == _quality!.videoItag).url;
@@ -262,6 +268,12 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
     } else {
       if (mounted) setState(() => _error = 'У видео нет потоков');
       return;
+    }
+    if (np is NativePlayer) {
+      // HLS через прокси приложения перематывается сам (по кускам); force-seekable для него
+      // заставлял mpv делать файловый кеш «неперематываемого» плейлиста — тот не создавался
+      // («Failed to create file cache») и видео не открывалось. Для остальных потоков — как было.
+      await np.setProperty('force-seekable', url.startsWith('http://127.0.0.1') ? 'no' : 'yes');
     }
     // заголовки сервера (вход на сайт и т. п.) — только для ссылок на сам сервер:
     // раньше они уходили и на googlevideo в режиме «напрямую»
@@ -473,6 +485,30 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
                 for (var i = 0; i < v.captions.length; i++)
                   CheckedPopupMenuItem(
                       value: i, checked: _sub?.url == v.captions[i].url, child: Text(v.captions[i].label)),
+              ],
+            ),
+          // без сервера (HLS через прокси): качества из плейлиста, выбор — потолок для прокси
+          if (ctDirectActive && (_full?.hlsUrl ?? '').isNotEmpty && (CtHlsLocal.hlsHeights[v.videoId] ?? const []).isNotEmpty)
+            PopupMenuButton<int>(
+              tooltip: 'Качество',
+              icon: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.hd_outlined),
+                const SizedBox(width: 4),
+                Text(CtHlsLocal.hlsPicked[v.videoId] ?? ''),
+              ]),
+              onSelected: (h) async {
+                final pos = _player.state.position;
+                setState(() => _hlsCap = h);
+                unawaited(CtPrefs.desktopQuality.set(h)); // запомнить для следующих роликов
+                await _play(at: pos);
+                if (mounted) setState(() {});
+              },
+              itemBuilder: (_) => [
+                for (final h in CtHlsLocal.hlsHeights[v.videoId]!)
+                  CheckedPopupMenuItem(
+                      value: h,
+                      checked: (CtHlsLocal.hlsPicked[v.videoId] ?? '').startsWith('${h}p'),
+                      child: Text('${h}p')),
               ],
             ),
           if (_qualities.isNotEmpty && !(ctDirectActive && (_full?.hlsUrl ?? '').isNotEmpty))

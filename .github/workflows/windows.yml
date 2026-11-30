@@ -52,18 +52,16 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          # сайт Enigma иногда отдаёт обрезанный файл («The file or directory is corrupted») —
-          # до 4 попыток, проверка, что скачался именно exe (подпись MZ и разумный размер)
-          $ok = $false
-          for ($i = 1; $i -le 4 -and -not $ok; $i++) {
-            try {
-              Invoke-WebRequest "https://enigmaprotector.com/assets/files/enigmavb.exe" -OutFile evb-setup.exe
-              $b = [IO.File]::ReadAllBytes("evb-setup.exe")
-              $ok = $b.Length -gt 1MB -and $b[0] -eq 0x4D -and $b[1] -eq 0x5A
-            } catch { Write-Host "загрузка EVB, попытка ${i}: $_" }
-            if (-not $ok) { Start-Sleep -Seconds (10 * $i) }
-          }
-          if (-not $ok) { throw "установщик Enigma Virtual Box не скачался" }
+          # Установщик Enigma — из репозитория (.github/tools): сайт Enigma с ноября 2026 отдаёт
+          # сборочным машинам GitHub вместо файла страницу ~12 КБ. Сверяем sha256; если копию
+          # когда-нибудь уберут — пробуем сайт.
+          $want = 'ab743f5e3dd927a288e126bbb053d367f270592e89378c9a06b7f3b15fa1ee35'
+          $local = Join-Path $PWD '.github\tools\enigmavb.exe'
+          if (Test-Path $local) { Copy-Item $local evb-setup.exe -Force }
+          else { & curl.exe -L --fail --silent --show-error --retry 3 -o evb-setup.exe "https://enigmaprotector.com/assets/files/enigmavb.exe" }
+          $have = (Get-FileHash evb-setup.exe -Algorithm SHA256).Hash.ToLower()
+          Write-Host "EVB: $((Get-Item evb-setup.exe).Length) байт, sha256 $have"
+          if ($have -ne $want) { throw "установщик Enigma Virtual Box не тот (sha256 $have)" }
           Start-Process .\evb-setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait
           $con = Get-ChildItem "C:\Program Files*\Enigma Virtual Box\enigmavbconsole.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $con) { $con = Get-ChildItem "C:\Program Files*" -Recurse -Filter enigmavbconsole.exe -ErrorAction SilentlyContinue | Select-Object -First 1 }

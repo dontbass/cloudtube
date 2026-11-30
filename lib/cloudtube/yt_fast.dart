@@ -323,6 +323,9 @@ class CtYtFast {
         (ios?['streamingData'] as Map?)?['hlsManifestUrl'] ??
         (vr?['streamingData'] as Map?)?['hlsManifestUrl'];
     if (hls is String) j['hlsUrl'] = hls;
+    // HLS iOS — для скачивания на Windows (у него видео и звук в одном потоке)
+    final iosHls = (ios?['streamingData'] as Map?)?['hlsManifestUrl'];
+    if (iosHls is String) CtHlsLocal.rememberIosHls(id, iosHls);
     // адаптивные потоки — от VISIONOS (не рвутся через минуту), иначе от VR/ANDROID
     final sd = (vr?['streamingData'] as Map?) ?? const {};
     final sdAdaptive = (vis?['streamingData'] as Map?) ?? sd;

@@ -3,6 +3,9 @@ import 'dart:io';
 
 import 'package:bloc/bloc.dart';
 import 'package:cloudtube/cloudtube/download.dart';
+import 'package:cloudtube/cloudtube/direct.dart' show ctDirectActive;
+import 'package:cloudtube/cloudtube/hls_download.dart';
+import 'package:cloudtube/cloudtube/hls_local.dart';
 import 'package:flutter/services.dart';
 import 'package:downloadsfolder/downloadsfolder.dart';
 import 'package:easy_debounce/easy_throttle.dart';
@@ -116,6 +119,57 @@ class DownloadManagerCubit extends Cubit<DownloadManagerState> {
     }
   }
 
+  Future<bool> _windowsDownload(
+      Video vid, Server server, DownloadedVideo dv, String quality, bool audioOnly) async {
+    final cancel = CtCancel();
+    final progresses = Map<String, DownloadProgress>.from(state.downloadProgresses);
+    progresses[dv.videoId] = DownloadProgress(cancel);
+    emit(state.copyWith(downloadProgresses: progresses));
+    setVideos();
+    final thumbUrl = ImageObject.getBestThumbnail(vid.videoThumbnails)?.url;
+    if (thumbUrl != null) {
+      try {
+        await ctDownloadFile(thumbUrl, await dv.thumbnailPath, cancel: cancel, headers: server.headersForUrl(thumbUrl));
+      } catch (e) {
+        log.info('миниатюра не скачалась: $e');
+      }
+    }
+    final dir = File(await dv.downloadPath).parent.path;
+    final want = int.tryParse(quality.replaceAll(RegExp(r'\D'), '')) ?? 720;
+    try {
+      final hls = CtHlsLocal.iosHls(vid.videoId) ?? vid.hlsUrl;
+      if (ctDirectActive && hls != null) {
+        await ctDownloadHls(hls, p.join(dir, '${vid.videoId}.ts'),
+            maxHeight: want,
+            audioOnly: audioOnly,
+            cancel: cancel,
+            onProgress: (g, t) => onProgress(g, t, dv, step: 1, totalSteps: 2));
+      } else {
+        // свой сервер: поток с видео и звуком (у YouTube — обычно 360p) или звук
+        final String? url = audioOnly
+            ? vid.adaptiveFormats
+                ?.where((f) => f.type.contains('audio/'))
+                .sortByReversed((e) => int.tryParse(e.bitrate ?? '0') ?? 0)
+                .firstOrNull
+                ?.url
+            : vid.formatStreams?.lastOrNull?.url;
+        if (url == null) throw 'Нет потока со звуком и видео';
+        final full = url.startsWith('/') ? '${server.url}$url' : url;
+        await ctDownloadFile(full, p.join(dir, '${vid.videoId}.${audioOnly ? 'webm' : 'mp4'}'),
+            headers: server.headersForUrl(full),
+            cancel: cancel,
+            onProgress: (g, t) => onProgress(g, t, dv, step: 1, totalSteps: 2));
+      }
+      await onProgress(1, 1, dv, step: 2, totalSteps: 2);
+      return true;
+    } on CtCancelled {
+      return false;
+    } catch (e) {
+      await onDownloadError(e, dv);
+      return false;
+    }
+  }
+
   Future<bool> addDownload(String videoId,
       {String quality = '720p', bool audioOnly = false}) async {
     // повторное нажатие, пока ролик ещё готовится, — раньше шли две загрузки в одни и те же файлы
@@ -142,6 +196,11 @@ class DownloadManagerCubit extends Cubit<DownloadManagerState> {
       } finally {
         _starting.remove(videoId);
       }
+
+      // Windows: склейки видео и звука, как на Android (MediaMuxer), нет — раньше загрузка
+      // падала на склейке. Качаем одним файлом: HLS iOS (видео и звук вместе, до 1080p) в .ts
+      // без сервера, со своим сервером — поток со звуком.
+      if (Platform.isWindows) return _windowsDownload(vid, server, downloadedVideo, quality, audioOnly);
 
       String? videoUrl;
 

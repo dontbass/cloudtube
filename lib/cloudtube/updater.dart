@@ -282,7 +282,7 @@ class CtUpdater {
     final exe = File(Platform.resolvedExecutable);
     final canon = ctWinCanonicalName(exe.uri.pathSegments.last);
     final base = canon.substring(0, canon.length - 4).toLowerCase();
-    final junk = RegExp('^${RegExp.escape(base)}(\\.(old|new))+\\.exe\$', caseSensitive: false);
+    final junk = RegExp('^${RegExp.escape(base)}(\\.(old|new|\\d{10,}))+\\.exe\$', caseSensitive: false);
     try {
       await for (final f in exe.parent.list()) {
         final n = f.uri.pathSegments.isEmpty ? '' : f.uri.pathSegments.last;
@@ -298,11 +298,9 @@ class CtUpdater {
     } catch (_) {}
   }
 
-  /// Обновление Windows: новый exe скачивается в папку данных программы, проверяется (размер и
-  /// sha256 с GitHub), затем программа закрывается, а скрытый скрипт PowerShell дожидается её
-  /// выхода, кладёт новый файл на место CloudTube.exe (имя постоянное — ярлыки не «уезжают»)
-  /// и запускает его. Раньше запущенный exe переименовывался в .old.exe — Windows переводила
-  /// на него ярлыки, и при следующих обновлениях имена множились.
+  /// Обновление Windows: новый exe скачивается в папку данных программы и проверяется
+  /// (размер и sha256 с GitHub), затем запускается с --ct-replace и после выхода этой версии
+  /// сам встаёт на постоянное имя CloudTube.exe (см. [ctWinFinishUpdate]).
   static Future<void> _windowsUpdate(BuildContext context, CtRelease rel) async {
     final exe = File(Platform.resolvedExecutable);
     final dir = exe.parent.path;
@@ -386,18 +384,11 @@ class CtUpdater {
         final have = (await crypto.sha256.bind(fresh.openRead()).first).toString();
         if (have != want) throw 'скачанный файл повреждён (контрольная сумма не совпала)';
       }
-      // скрипт подмены: ждёт выхода программы, переносит файл (с повторами — антивирус может
-      // держать его открытым), удаляет «старое имя», запускает новую версию
-      final script = File('${work.path}${Platform.pathSeparator}update.ps1');
-      await script.writeAsString(ctWinUpdateScript);
-      await Process.start(
-          'powershell.exe',
-          [
-            '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
-            '-File', script.path,
-            '-ProcId', '$pid', '-New', fresh.path, '-Target', target.path, '-Current', exe.path,
-          ],
-          mode: ProcessStartMode.detached);
+      // Подменяет новая версия сама: запускается из папки загрузки с --ct-replace, ждёт выхода
+      // этой (упакованный Enigma Virtual Box exe держит свой файл открытым — ни заменить, ни
+      // переименовать его, пока программа запущена, нельзя), копирует себя на постоянное имя
+      // и перезапускается. Без скриптов: скрытый PowerShell блокировала защита Windows.
+      await Process.start(fresh.path, ['--ct-replace', target.path], mode: ProcessStartMode.detached);
       exit(0);
     } catch (e) {
       nav.pop();
@@ -418,25 +409,43 @@ class CtUpdater {
 /// обновления («CloudTube.old.old.exe» → «CloudTube.exe»). Своё имя пользователя сохраняется.
 String ctWinCanonicalName(String name) {
   var base = name.toLowerCase().endsWith('.exe') ? name.substring(0, name.length - 4) : name;
-  base = base.replaceFirst(RegExp(r'(\.(old|new))+$', caseSensitive: false), '');
+  base = base.replaceFirst(RegExp(r'((\.\d{10,})?\.(old|new))+$', caseSensitive: false), '');
   return '${base.isEmpty ? 'CloudTube' : base}.exe';
 }
 
-/// Скрипт подмены exe (только ASCII: пути приходят аргументами, кириллица в них не ломается).
-const ctWinUpdateScript = r'''
-param([int]$ProcId, [string]$New, [string]$Target, [string]$Current)
-$ErrorActionPreference = 'SilentlyContinue'
-$log = Join-Path (Split-Path -LiteralPath $New) 'update.log'
-try { Wait-Process -Id $ProcId -Timeout 60 -ErrorAction Stop } catch {}
-$ok = $false
-for ($i = 0; $i -lt 40 -and -not $ok; $i++) {
-  try { Move-Item -LiteralPath $New -Destination $Target -Force -ErrorAction Stop; $ok = $true }
-  catch { Start-Sleep -Milliseconds 500 }
+/// Вторая половина обновления Windows: это новая версия, запущенная из папки загрузки с
+/// `--ct-replace <путь>`. Ждёт, пока старая закроется (до 60 с), копирует себя на её место,
+/// запускает и выходит; окно не показывается (оно появляется только после первого кадра).
+/// Итог — в update.log рядом. false — это обычный запуск.
+Future<bool> ctWinFinishUpdate(List<String> args) async {
+  final i = args.indexOf('--ct-replace');
+  if (!Platform.isWindows || i < 0 || i + 1 >= args.length) return false;
+  final target = File(args[i + 1]);
+  final self = File(Platform.resolvedExecutable);
+  final ok = await ctCopyWithRetry(self, target, tries: 120, delay: const Duration(milliseconds: 500));
+  try {
+    File('${self.parent.path}${Platform.pathSeparator}update.log').writeAsStringSync(
+        '${DateTime.now().toIso8601String()} ok=$ok ${self.path} -> ${target.path}\n',
+        mode: FileMode.append);
+  } catch (_) {}
+  // не вышло — запускаем прежнюю версию: она предложит обновиться снова
+  await Process.start(target.path, const [], mode: ProcessStartMode.detached);
+  exit(0);
 }
-if ($ok -and ($Current -ne $Target)) { Remove-Item -LiteralPath $Current -Force }
-"$(Get-Date -Format o) ok=$ok target=$Target" | Out-File -LiteralPath $log -Append -Encoding utf8
-if ($ok) { Start-Process -FilePath $Target } else { Start-Process -FilePath $Current }
-''';
+
+/// Копировать [src] поверх [dst], пока не получится: файл старой версии занят, пока она
+/// не закрылась (а сразу после — бывает, ещё держит антивирус).
+Future<bool> ctCopyWithRetry(File src, File dst, {int tries = 120, Duration delay = const Duration(milliseconds: 500)}) async {
+  for (var n = 0; n < tries; n++) {
+    try {
+      await src.copy(dst.path);
+      return true;
+    } catch (_) {
+      await Future.delayed(delay);
+    }
+  }
+  return false;
+}
 
 class _Cancelled implements Exception {
   const _Cancelled();

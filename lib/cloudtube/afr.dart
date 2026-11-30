@@ -80,9 +80,9 @@ class CtAfr {
     _cur = null;
     if (o == null) return;
     try {
-      // отдаём выбор режима системе (preferredDisplayModeId = 0), а не ставим «прежний» явно:
-      // явный режим часть ТВ/приставок воспринимает как новый и заново согласует HDMI
-      await FlutterDisplayMode.setPreferredMode(DisplayMode.auto);
+      // возвращаем ровно тот режим, что был (то же разрешение и частота). «auto» (id 0) не ставим:
+      // часть приставок на него выбирает свой «лучший» режим — максимальное разрешение
+      await FlutterDisplayMode.setPreferredMode(o);
     } catch (e) {
       _log.warning('afr restore: $e');
     }

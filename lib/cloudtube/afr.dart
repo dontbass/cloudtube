@@ -40,17 +40,19 @@ class CtAfr {
     try {
       final modes = await FlutterDisplayMode.supported;
       final active = await FlutterDisplayMode.active;
-      _orig ??= active;
-      final base = _orig!;
+      final base = _orig ?? active;
       for (final t in targets) {
         final m = modes
             .where((m) => m.width == base.width && m.height == base.height && (m.refreshRate - t).abs() < 0.05)
             .firstOrNull;
         if (m == null) continue;
+        // частота уже подходит — ничего не трогаем и потом ничего не «возвращаем»:
+        // любой вызов setPreferredMode на ТВ — это пересинхронизация HDMI (экран гаснет на 1–2 с)
         if ((active.refreshRate - m.refreshRate).abs() < 0.05) {
           _cur = m.refreshRate;
           return;
         }
+        _orig ??= active;
         _log.info('частота экрана ${active.refreshRate} → ${m.refreshRate} Гц (видео $fps к/с)');
         await FlutterDisplayMode.setPreferredMode(m);
         _cur = m.refreshRate;
@@ -78,7 +80,9 @@ class CtAfr {
     _cur = null;
     if (o == null) return;
     try {
-      await FlutterDisplayMode.setPreferredMode(o);
+      // отдаём выбор режима системе (preferredDisplayModeId = 0), а не ставим «прежний» явно:
+      // явный режим часть ТВ/приставок воспринимает как новый и заново согласует HDMI
+      await FlutterDisplayMode.setPreferredMode(DisplayMode.auto);
     } catch (e) {
       _log.warning('afr restore: $e');
     }

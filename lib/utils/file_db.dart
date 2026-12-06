@@ -94,19 +94,27 @@ class FileDB extends IDbClient {
     return (await getGenericSettings()).locale;
   }
 
-  Future<void> updateGenericSettings(FileDbGenericSettings settings) async {
-    File f = await _openAppFile(_genericSettings);
-    await _writeMapToFile(f, settings.toJson());
+  static Future<void> _writing = Future.value();
+
+  /// Записи по очереди: одновременные запросы перемешивали содержимое файла.
+  Future<void> updateGenericSettings(FileDbGenericSettings settings) {
+    final next = _writing.then((_) async {
+      File f = await _openAppFile(_genericSettings);
+      await _writeMapToFile(f, settings.toJson());
+    });
+    _writing = next.catchError((_) {});
+    return next;
   }
 
   Future<FileDbGenericSettings> getGenericSettings() async {
     File f = await _openAppFile(_genericSettings);
     var content = await _readFileAsMap(f);
-    if (content.isNotEmpty) {
-      return FileDbGenericSettings.fromJson(content);
-    } else {
-      return FileDbGenericSettings();
+    try {
+      if (content.isNotEmpty) return FileDbGenericSettings.fromJson(content);
+    } catch (e) {
+      _log.info('generic settings: $e');
     }
+    return FileDbGenericSettings();
   }
 
   Future<SubscriptionNotification?> getLastSubscriptionNotification() async {
@@ -306,6 +314,18 @@ class FileDB extends IDbClient {
   @override
   Future<void> addToSearchHistory(SearchHistoryItem searchHistoryItem) async {}
 
+  /// Копия настроек основной базы для фоновой проверки (без неё она падала на первом же
+  /// обращении к настройке). Длинные значения (кэши, списки) не нужны фону — пропускаем.
+  Future<void> mirrorSettings() async {
+    final m = <String, String>{};
+    for (final v in db.getAllSettings()) {
+      if (v.value.length <= 2048) m[v.name] = v.value;
+    }
+    final fs = await getGenericSettings();
+    fs.settings = m;
+    await updateGenericSettings(fs);
+  }
+
   Future<void> syncWithDb() async {
     _log.fine('Syncing file settings with DB');
     try {
@@ -315,13 +335,7 @@ class FileDB extends IDbClient {
     }
     var fileSettings = await getGenericSettings();
     fileSettings.locale = db.getSettings(localeSettingName)?.value;
-    // CloudTube: копия всех настроек — без неё фоновая проверка падала на первом же
-    // обращении к настройке (getSettings бросал UnimplementedError) и уведомлений не было
-    try {
-      fileSettings.settings = {for (final v in db.getAllSettings()) v.name: v.value};
-    } catch (err) {
-      _log.fine('settings mirror: $err');
-    }
+
     try {
       fileSettings.server = await db.getCurrentlySelectedServer();
     } catch (err) {

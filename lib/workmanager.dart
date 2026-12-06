@@ -46,7 +46,7 @@ Future<void> setupTasks(SettingsCubit settings) async {
 /// что и по расписанию, чтобы не ждать несколько часов, работает ли.
 Future<void> checkNotificationsNow() async {
   if (!Platform.isAndroid) return;
-  await fileDb.syncWithDb();
+  await fileDb.mirrorSettings();
   await Workmanager().registerOneOffTask('ct-check-now', taskName,
       existingWorkPolicy: ExistingWorkPolicy.replace,
       constraints: Constraints(networkType: NetworkType.connected));

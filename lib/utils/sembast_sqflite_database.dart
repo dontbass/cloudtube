@@ -185,8 +185,8 @@ class SembastSqfDb extends IDbClient {
 
   /// Копия настроек для фоновой проверки уведомлений (она не может открыть эту базу).
   void _mirrorToFileDb() {
-    EasyDebounce.debounce('ct-filedb-mirror', const Duration(seconds: 3), () {
-      fileDb.syncWithDb().catchError((_) {});
+    EasyDebounce.debounce('ct-filedb-mirror', const Duration(seconds: 5), () {
+      fileDb.mirrorSettings().catchError((_) {});
     });
   }
 

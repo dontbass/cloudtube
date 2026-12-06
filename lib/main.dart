@@ -82,14 +82,9 @@ Future<void> main(List<String> args) async {
 
   // FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
   db = await SembastSqfDb.create();
-  await fileDb.syncWithDb();
-  // что происходило в фоновой проверке уведомлений — в общий журнал приложения
-  for (final l in await fileDb.takeBackgroundLog()) {
-    final p = l.split('\t');
-    if (p.length < 4) continue;
-    await db.insertLogs(AppLog(
-        logger: p[2], level: p[1], time: DateTime.tryParse(p[0]) ?? DateTime.now(), message: p.sublist(3).join(' ')));
-  }
+  try {
+    await fileDb.syncWithDb().timeout(const Duration(seconds: 3));
+  } catch (_) {}
 
   // CloudTube: по умолчанию — проксировать видео через сервер и все категории SponsorBlock
   for (final n in [
@@ -154,6 +149,19 @@ Future<void> main(List<String> args) async {
   await ctSponsorDefaults();
   WidgetsBinding.instance.addPostFrameCallback((_) => CtPerf.firstFrame());
   // уборка разросшихся записей базы — после запуска, чтобы не задерживать его
+  // копия настроек для фоновой проверки уведомлений и её журнал — после запуска, не задерживая его
+  Future.delayed(const Duration(seconds: 8), () async {
+    try {
+      await fileDb.mirrorSettings();
+      final lines = await fileDb.takeBackgroundLog();
+      for (final l in lines.skip(lines.length > 100 ? lines.length - 100 : 0)) {
+        final p = l.split('\t');
+        if (p.length < 4) continue;
+        await db.insertLogs(AppLog(
+            logger: p[2], level: p[1], time: DateTime.tryParse(p[0]) ?? DateTime.now(), message: p.sublist(3).join(' ')));
+      }
+    } catch (_) {}
+  });
   Future.delayed(const Duration(seconds: 20), () async {
     final d = db;
     if (d is SembastSqfDb) {

@@ -13,7 +13,10 @@ FileDbGenericSettings _$FileDbGenericSettingsFromJson(
           ? null
           : Server.fromJson(json['server'] as Map<String, dynamic>)
       ..subscriptionNotifications = json['subscriptionNotifications'] as bool
-      ..locale = json['locale'] as String?;
+      ..locale = json['locale'] as String?
+      ..settings = (json['settings'] as Map<String, dynamic>?)
+              ?.map((k, e) => MapEntry(k, e as String)) ??
+          {};
 
 Map<String, dynamic> _$FileDbGenericSettingsToJson(
         FileDbGenericSettings instance) =>
@@ -21,4 +24,5 @@ Map<String, dynamic> _$FileDbGenericSettingsToJson(
       'server': instance.server,
       'subscriptionNotifications': instance.subscriptionNotifications,
       'locale': instance.locale,
+      'settings': instance.settings,
     };

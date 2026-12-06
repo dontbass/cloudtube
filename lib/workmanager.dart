@@ -42,6 +42,16 @@ Future<void> setupTasks(SettingsCubit settings) async {
           networkType: NetworkType.connected, requiresBatteryNotLow: true));
 }
 
+/// Разовая проверка прямо сейчас (кнопка в настройках уведомлений) — тем же фоновым путём,
+/// что и по расписанию, чтобы не ждать несколько часов, работает ли.
+Future<void> checkNotificationsNow() async {
+  if (!Platform.isAndroid) return;
+  await fileDb.syncWithDb();
+  await Workmanager().registerOneOffTask('ct-check-now', taskName,
+      existingWorkPolicy: ExistingWorkPolicy.replace,
+      constraints: Constraints(networkType: NetworkType.connected));
+}
+
 Future<void> stopTasks() async {
   await Workmanager().cancelAll();
 }
@@ -59,15 +69,26 @@ void callbackDispatcher() {
   });
 }
 
+bool _logHooked = false;
+
 _backgroundCheck() async {
   try {
     Logger.root.level =
         kDebugMode ? Level.FINEST : Level.INFO; // defaults to Level.INFO
-    Logger.root.onRecord.listen((record) async {
+    // изолят фоновой задачи может переиспользоваться — слушатель журнала только один раз
+    if (!_logHooked) Logger.root.onRecord.listen((record) async {
       debugPrint(
           '[${record.level.name}] [${record.loggerName}] ${record.message}');
+      if (record.level >= Level.INFO) {
+        await fileDb.appendBackgroundLog(
+            '${record.time.toIso8601String()}\t${record.level.name}\t${record.loggerName}\t${record.message}');
+      }
     });
-    db = FileDB();
+    _logHooked = true;
+    log.info('фоновая проверка: старт');
+    final fdb = FileDB();
+    await fdb.loadSettingsMirror();
+    db = fdb;
     await initializeNotificationChannels();
     // CloudTube: фоновая задача работает в отдельном изоляте — режим «без сервера» и вход
     // в YouTube нужно поднять заново, иначе уведомления работали только со своим сервером
@@ -81,9 +102,10 @@ _backgroundCheck() async {
       try {
         await step();
       } catch (e) {
-        log.info('фоновая проверка: $e');
+        log.severe('фоновая проверка: $e');
       }
     }
+    log.info('фоновая проверка: готово');
   } catch (e) {
     log.severe("Error while running workmanager", e);
     rethrow;

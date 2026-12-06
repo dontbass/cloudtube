@@ -1,3 +1,4 @@
+import 'package:easy_debounce/easy_debounce.dart';
 import 'package:cloudtube/cloudtube/platform.dart';
 import 'package:cloudtube/globals.dart' show fileDb;
 import 'package:sembast/sembast_io.dart';
@@ -179,6 +180,14 @@ class SembastSqfDb extends IDbClient {
   @override
   deleteSetting(String name) async {
     await settingsStore.record(name).delete(db);
+    _mirrorToFileDb();
+  }
+
+  /// Копия настроек для фоновой проверки уведомлений (она не может открыть эту базу).
+  void _mirrorToFileDb() {
+    EasyDebounce.debounce('ct-filedb-mirror', const Duration(seconds: 3), () {
+      fileDb.syncWithDb().catchError((_) {});
+    });
   }
 
   @override
@@ -306,6 +315,7 @@ class SembastSqfDb extends IDbClient {
   @override
   saveSetting(SettingsValue setting) async {
     await settingsStore.record(setting.name).put(db, setting.toJson());
+    _mirrorToFileDb();
   }
 
   @override

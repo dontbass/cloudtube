@@ -7,6 +7,7 @@ import 'package:cloudtube/settings/views/components/channel_notifications.dart';
 import 'package:cloudtube/settings/views/components/playlist_notifications.dart';
 import 'package:cloudtube/settings/views/screens/settings.dart';
 import 'package:cloudtube/cloudtube/settings_ui.dart';
+import 'package:cloudtube/workmanager.dart' show checkNotificationsNow;
 
 @RoutePage()
 class NotificationSettingsScreen extends StatelessWidget {
@@ -123,6 +124,20 @@ class NotificationSettingsScreen extends StatelessWidget {
                         title: Text(locals.subscriptionNotification),
                         description:
                             Text(locals.subscriptionNotificationDescription),
+                      ),
+                      SettingsTile(
+                        enabled: state.backgroundNotifications,
+                        leading: const Icon(Icons.notifications_active_outlined),
+                        title: const Text('Проверить сейчас'),
+                        description: const Text(
+                            'Запустить фоновую проверку немедленно. Что она нашла и какие были ошибки — в «Журнале» после перезапуска приложения'),
+                        onPressed: (context) async {
+                          await checkNotificationsNow();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                                content: Text('Проверка запущена — уведомление придёт, если есть новые видео')));
+                          }
+                        },
                       ),
                     ],
                   ),

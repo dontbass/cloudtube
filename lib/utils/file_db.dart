@@ -44,6 +44,36 @@ final _log = Logger('FileDb');
 class FileDB extends IDbClient {
   FileDB();
 
+  /// Настройки в памяти (фоновый изолят): загружаются [loadSettingsMirror].
+  final Map<String, String> _settings = {};
+
+  /// Журнал фоновой проверки: пишется в фоне, при запуске приложения переносится в «Журнал».
+  Future<void> appendBackgroundLog(String line) async {
+    try {
+      final f = await _openAppFile('background.log');
+      if (await f.exists() && await f.length() > 64 * 1024) await f.writeAsString('');
+      await f.writeAsString('$line\n', mode: FileMode.append, flush: true);
+    } catch (_) {}
+  }
+
+  Future<List<String>> takeBackgroundLog() async {
+    try {
+      final f = await _openAppFile('background.log');
+      if (!await f.exists()) return const [];
+      final lines = (await f.readAsLines()).where((l) => l.trim().isNotEmpty).toList();
+      await f.delete();
+      return lines;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> loadSettingsMirror() async {
+    _settings
+      ..clear()
+      ..addAll((await getGenericSettings()).settings);
+  }
+
   Future<void> setSubscriptionNotifications(bool b) async {
     var settings = await getGenericSettings();
     settings.subscriptionNotifications = b;
@@ -274,9 +304,7 @@ class FileDB extends IDbClient {
   }
 
   @override
-  Future<void> addToSearchHistory(SearchHistoryItem searchHistoryItem) {
-    throw UnimplementedError();
-  }
+  Future<void> addToSearchHistory(SearchHistoryItem searchHistoryItem) async {}
 
   Future<void> syncWithDb() async {
     _log.fine('Syncing file settings with DB');
@@ -287,6 +315,13 @@ class FileDB extends IDbClient {
     }
     var fileSettings = await getGenericSettings();
     fileSettings.locale = db.getSettings(localeSettingName)?.value;
+    // CloudTube: копия всех настроек — без неё фоновая проверка падала на первом же
+    // обращении к настройке (getSettings бросал UnimplementedError) и уведомлений не было
+    try {
+      fileSettings.settings = {for (final v in db.getAllSettings()) v.name: v.value};
+    } catch (err) {
+      _log.fine('settings mirror: $err');
+    }
     try {
       fileSettings.server = await db.getCurrentlySelectedServer();
     } catch (err) {
@@ -299,14 +334,10 @@ class FileDB extends IDbClient {
   We don't care about anything below this
    */
   @override
-  Future<void> cleanOldLogs() {
-    throw UnimplementedError();
-  }
+  Future<void> cleanOldLogs() async {}
 
   @override
-  Future<void> clearExcessSearchHistory() {
-    throw UnimplementedError();
-  }
+  Future<void> clearExcessSearchHistory() async {}
 
   @override
   Future<void> clearSearchHistory() {
@@ -315,10 +346,7 @@ class FileDB extends IDbClient {
   }
 
   @override
-  close() {
-    // TODO: implement close
-    throw UnimplementedError();
-  }
+  close() {}
 
   @override
   Future<void> deleteDownload(DownloadedVideo vid) {
@@ -340,51 +368,29 @@ class FileDB extends IDbClient {
 
   @override
   deleteSetting(String name) {
-    // TODO: implement deleteSetting
-    throw UnimplementedError();
+    _settings.remove(name);
   }
 
   @override
-  List<DownloadedVideo> getAllDownloads() {
-    // TODO: implement getAllDownloads
-    throw UnimplementedError();
-  }
+  List<DownloadedVideo> getAllDownloads() => const [];
 
   @override
-  List<VideoFilter> getAllFilters() {
-    // TODO: implement getAllFilters
-    throw UnimplementedError();
-  }
+  List<VideoFilter> getAllFilters() => const [];
 
   @override
-  List<SettingsValue> getAllSettings() {
-    // TODO: implement getAllSettings
-    throw UnimplementedError();
-  }
+  List<SettingsValue> getAllSettings() => [for (final e in _settings.entries) SettingsValue(e.key, e.value)];
 
   @override
-  List<AppLog> getAppLogs() {
-    // TODO: implement getAppLogs
-    throw UnimplementedError();
-  }
+  List<AppLog> getAppLogs() => const [];
 
   @override
-  DeArrowCache? getDeArrowCache(String videoId) {
-    // TODO: implement getDeArrowCache
-    throw UnimplementedError();
-  }
+  DeArrowCache? getDeArrowCache(String videoId) => null;
 
   @override
-  DownloadedVideo? getDownloadByVideoId(String videoId) {
-    // TODO: implement getDownloadByVideoId
-    throw UnimplementedError();
-  }
+  DownloadedVideo? getDownloadByVideoId(String videoId) => null;
 
   @override
-  HistoryVideoCache? getHistoryVideoByVideoId(String videoId) {
-    // TODO: implement getHistoryVideoByVideoId
-    throw UnimplementedError();
-  }
+  HistoryVideoCache? getHistoryVideoByVideoId(String videoId) => null;
 
   @override
   HomeLayout getHomeLayout() {
@@ -393,31 +399,20 @@ class FileDB extends IDbClient {
   }
 
   @override
-  List<String> getSearchHistory() {
-    // TODO: implement getSearchHistory
-    throw UnimplementedError();
-  }
+  List<String> getSearchHistory() => const [];
 
   @override
-  Server? getServer(String url) {
-    // TODO: implement getServer
-    throw UnimplementedError();
-  }
+  Server? getServer(String url) => null;
 
   @override
   SettingsValue? getSettings(String name) {
-    _log.fine("trying to get setting $name");
-    return switch (name) {
-      (useProxySettingName) => SettingsValue(useProxySettingName, "false"),
-      (_) => throw UnimplementedError()
-    };
+    final v = _settings[name];
+    if (v != null) return SettingsValue(name, v);
+    return name == useProxySettingName ? SettingsValue(useProxySettingName, "false") : null;
   }
 
   @override
-  double getVideoProgress(String videoId) {
-    // TODO: implement getVideoProgress
-    throw UnimplementedError();
-  }
+  double getVideoProgress(String videoId) => 0;
 
   @override
   Future<void> insertLogs(AppLog log) async {
@@ -431,22 +426,15 @@ class FileDB extends IDbClient {
   }
 
   @override
-  saveProgress(Progress progress) {
-    // TODO: implement saveProgress
-    throw UnimplementedError();
-  }
+  saveProgress(Progress progress) {}
 
   @override
   saveSetting(SettingsValue setting) {
-    // TODO: implement saveSetting
-    throw UnimplementedError();
+    _settings[setting.name] = setting.value;
   }
 
   @override
-  Future<void> upsertDeArrowCache(DeArrowCache cache) {
-    // TODO: implement upsertDeArrowCache
-    throw UnimplementedError();
-  }
+  Future<void> upsertDeArrowCache(DeArrowCache cache) async {}
 
   @override
   Future<void> upsertDownload(DownloadedVideo vid) {
@@ -455,10 +443,7 @@ class FileDB extends IDbClient {
   }
 
   @override
-  Future<void> upsertHistoryVideo(HistoryVideoCache vid) {
-    // TODO: implement upsertHistoryVideo
-    throw UnimplementedError();
-  }
+  Future<void> upsertHistoryVideo(HistoryVideoCache vid) async {}
 
   @override
   Future<void> upsertHomeLayout(HomeLayout layout) {
@@ -515,10 +500,8 @@ class FileDB extends IDbClient {
   }
 
   @override
-  Future<bool> isOfflineSubscribed(String channelId) {
-    // TODO: implement isOfflineSubscribed
-    throw UnimplementedError();
-  }
+  Future<bool> isOfflineSubscribed(String channelId) async =>
+      (await getOfflineSubscriptions()).any((s) => s.channelId == channelId);
 }
 
 @JsonSerializable()
@@ -527,6 +510,8 @@ class FileDbGenericSettings {
       server; // we only store the currently used server because that's what we're interested in
   bool subscriptionNotifications = false;
   String? locale;
+  /// Копия настроек основной базы (название → значение) для фоновой проверки.
+  Map<String, String> settings = {};
 
   FileDbGenericSettings();
 

@@ -83,6 +83,13 @@ Future<void> main(List<String> args) async {
   // FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
   db = await SembastSqfDb.create();
   await fileDb.syncWithDb();
+  // что происходило в фоновой проверке уведомлений — в общий журнал приложения
+  for (final l in await fileDb.takeBackgroundLog()) {
+    final p = l.split('\t');
+    if (p.length < 4) continue;
+    await db.insertLogs(AppLog(
+        logger: p[2], level: p[1], time: DateTime.tryParse(p[0]) ?? DateTime.now(), message: p.sublist(3).join(' ')));
+  }
 
   // CloudTube: по умолчанию — проксировать видео через сервер и все категории SponsorBlock
   for (final n in [

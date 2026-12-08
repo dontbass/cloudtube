@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloudtube/cloudtube/platform.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -74,21 +75,13 @@ class FileDB extends IDbClient {
       ..addAll((await getGenericSettings()).settings);
   }
 
-  Future<void> setSubscriptionNotifications(bool b) async {
-    var settings = await getGenericSettings();
-    settings.subscriptionNotifications = b;
-    await updateGenericSettings(settings);
-  }
+  Future<void> setSubscriptionNotifications(bool b) => _modify((s) => s.subscriptionNotifications = b);
 
   Future<bool> getSubscriptionNotifications() async {
     return (await getGenericSettings()).subscriptionNotifications;
   }
 
-  Future<void> setLocale(String? l) async {
-    var settings = await getGenericSettings();
-    settings.locale = l;
-    await updateGenericSettings(settings);
-  }
+  Future<void> setLocale(String? l) => _modify((s) => s.locale = l);
 
   Future<String?> getLocale() async {
     return (await getGenericSettings()).locale;
@@ -96,15 +89,27 @@ class FileDB extends IDbClient {
 
   static Future<void> _writing = Future.value();
 
-  /// Записи по очереди: одновременные запросы перемешивали содержимое файла.
-  Future<void> updateGenericSettings(FileDbGenericSettings settings) {
+  /// Изменения файла настроек — строго по очереди, «прочитать → изменить → записать» целиком:
+  /// одновременные записи перемешивали содержимое, а две параллельные правки затирали друг друга
+  /// (например, копия настроек могла вернуть старый сервер или выключить уведомления подписок).
+  Future<void> _modify(FutureOr<void> Function(FileDbGenericSettings s) change) {
     final next = _writing.then((_) async {
+      final s = await getGenericSettings();
+      await change(s);
       File f = await _openAppFile(_genericSettings);
-      await _writeMapToFile(f, settings.toJson());
+      await _writeMapToFile(f, s.toJson());
     });
     _writing = next.catchError((_) {});
     return next;
   }
+
+  Future<void> updateGenericSettings(FileDbGenericSettings settings) => _modify((s) {
+        s
+          ..server = settings.server
+          ..subscriptionNotifications = settings.subscriptionNotifications
+          ..locale = settings.locale
+          ..settings = settings.settings;
+      });
 
   Future<FileDbGenericSettings> getGenericSettings() async {
     File f = await _openAppFile(_genericSettings);
@@ -295,11 +300,7 @@ class FileDB extends IDbClient {
   * This is getting worst and worst. we will only implement the required things for the work manager.
    */
   @override
-  Future<void> useServer(Server server) async {
-    var settings = await getGenericSettings();
-    settings.server = server;
-    await updateGenericSettings(settings);
-  }
+  Future<void> useServer(Server server) => _modify((s) => s.server = server);
 
   @override
   Future<Server> getCurrentlySelectedServer() async {
@@ -321,9 +322,7 @@ class FileDB extends IDbClient {
     for (final v in db.getAllSettings()) {
       if (v.value.length <= 2048) m[v.name] = v.value;
     }
-    final fs = await getGenericSettings();
-    fs.settings = m;
-    await updateGenericSettings(fs);
+    await _modify((s) => s.settings = m);
   }
 
   Future<void> syncWithDb() async {
@@ -333,15 +332,17 @@ class FileDB extends IDbClient {
     } catch (err) {
       _log.fine('offline subs mirror: $err');
     }
-    var fileSettings = await getGenericSettings();
-    fileSettings.locale = db.getSettings(localeSettingName)?.value;
-
+    final locale = db.getSettings(localeSettingName)?.value;
+    Server? server;
     try {
-      fileSettings.server = await db.getCurrentlySelectedServer();
+      server = await db.getCurrentlySelectedServer();
     } catch (err) {
       _log.fine("No server selected in the DB settings, we proceed without");
     }
-    await updateGenericSettings(fileSettings);
+    await _modify((s) {
+      s.locale = locale;
+      if (server != null) s.server = server;
+    });
   }
 
   /*

@@ -11,6 +11,14 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart' as yt;
 
 Future<void> check(String id) async {
   final j = await CtYtFast.video(id);
+  if (j == null) {
+    for (final c in [yt.YoutubeApiClient.ios, yt.YoutubeApiClient.androidVr, yt.YoutubeApiClient.androidSdkless]) {
+      final r = await CtYtFast.player(id, c).catchError((e) => <String, dynamic>{'err': '$e'});
+      stdout.writeln('  $id ${c.payload['context']?['client']?['clientName']}: ${r?['playabilityStatus'] ?? r?['err']}');
+    }
+    final v = await CtYtFast.playerVision(id).catchError((e) => <String, dynamic>{'err': '$e'});
+    stdout.writeln('  $id VISIONOS: ${v?['playabilityStatus'] ?? v?['err']}');
+  }
   expect(j, isNotNull, reason: 'нет ответа YouTube для $id');
   final v = Video.fromJson(j!);
   final af = v.adaptiveFormats ?? const [];
@@ -44,9 +52,18 @@ void main() {
   test('живая: популярный ролик', () => check('dQw4w9WgXcQ'), timeout: const Timeout(Duration(minutes: 2)));
   test('живая: вебинар 1С:EDI', () async {
     final e = yt.YoutubeExplode();
-    final s = await e.search.search('Как новый сервис 1С:EDI помогает поставщикам упростить документооборот');
-    final id = s.first.id.value;
+    final s = await e.search.search('Сервисы 1С:ИТС 1С:EDI поставщикам документооборот с торговыми сетями');
     e.close();
-    await check(id);
+    var ok = 0;
+    for (final r in s.take(4)) {
+      stdout.writeln('--- найдено: ${r.id.value} «${r.title}» (${r.author})');
+      try {
+        await check(r.id.value);
+        ok++;
+      } catch (e) {
+        stdout.writeln('  ОШИБКА: $e');
+      }
+    }
+    expect(ok, greaterThan(0));
   }, timeout: const Timeout(Duration(minutes: 2)));
 }

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:bloc/bloc.dart';
 import 'package:cloudtube/cloudtube/download.dart';
-import 'package:cloudtube/cloudtube/direct.dart' show ctDirectFor;
+import 'package:cloudtube/cloudtube/direct.dart' show ctDirectActive;
 import 'package:cloudtube/cloudtube/hls_download.dart';
 import 'package:cloudtube/cloudtube/hls_local.dart';
 import 'package:flutter/services.dart';
@@ -138,7 +138,7 @@ class DownloadManagerCubit extends Cubit<DownloadManagerState> {
     final want = int.tryParse(quality.replaceAll(RegExp(r'\D'), '')) ?? 720;
     try {
       final hls = CtHlsLocal.iosHls(vid.videoId) ?? vid.hlsUrl;
-      if (ctDirectFor(vid.videoId) && hls != null) {
+      if (ctDirectActive && hls != null) {
         await ctDownloadHls(hls, p.join(dir, '${vid.videoId}.ts'),
             maxHeight: want,
             audioOnly: audioOnly,

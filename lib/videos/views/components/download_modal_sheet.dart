@@ -1,3 +1,4 @@
+import 'package:cloudtube/downloads/download_pick.dart';
 import 'package:cloudtube/globals.dart';
 import 'package:cloudtube/main.dart';
 import 'package:cloudtube/utils.dart';
@@ -36,40 +37,16 @@ class DownloadModalSheet extends StatefulWidget {
 /// Вариант загрузки: высота (0 — только звук) и примерный размер в байтах.
 typedef _Option = ({int height, int bytes, String label});
 
-int _height(AdaptiveFormat f) =>
-    int.tryParse(RegExp(r'(\d+)p').firstMatch(f.qualityLabel ?? f.resolution ?? '')?.group(1) ?? '') ?? 0;
-
 int _len(AdaptiveFormat f) => int.tryParse(f.clen) ?? 0;
 
-/// Из форматов ролика — по одному варианту на высоту (лучший поток), от большего к меньшему.
-/// Видео — VP9 (WebM) или H.264 (MP4): у многих роликов VP9 у YouTube есть только до 360p
-/// или нет вовсе, а высокие качества — лишь в H.264 (раньше их здесь не было, и предлагалось
-/// 360p или «только звук»). Загрузка (download_manager) выбирает между ними так же.
+/// Из форматов ролика — по одному варианту на высоту, от большего к меньшему. Потоки и размер —
+/// ровно те, что потом скачает загрузка (lib/downloads/download_pick.dart).
 List<_Option> ctDownloadOptions(List<AdaptiveFormat> formats) {
-  AdaptiveFormat? bestAudio(String type) {
-    final l = formats.where((f) => f.type.contains(type)).toList()
-      ..sort((a, b) => (int.tryParse(b.bitrate ?? '') ?? 0).compareTo(int.tryParse(a.bitrate ?? '') ?? 0));
-    return l.firstOrNull;
-  }
-
-  final opus = bestAudio('audio/webm');
-  final aac = bestAudio('audio/mp4');
-  final best = <int, (AdaptiveFormat, int)>{};
-  for (final f in formats) {
-    final vp9 = f.type.contains('video/webm');
-    final avc = f.type.contains('video/mp4') && f.type.contains('avc1');
-    final audio = vp9 ? opus : (avc ? aac : null);
-    if (audio == null) continue;
-    final h = _height(f);
-    if (h <= 0) continue;
-    final cur = best[h];
-    // на одной высоте — VP9, как и при загрузке; H.264 — если VP9 этой высоты нет
-    if (cur == null || (vp9 && !cur.$1.type.contains('video/webm'))) best[h] = (f, _len(audio));
-  }
-  final heights = best.keys.toList()..sort((a, b) => b.compareTo(a));
+  final opus = ctBestAudio(formats, mp4: false);
   return [
-    for (final h in heights)
-      (height: h, bytes: _len(best[h]!.$1) + best[h]!.$2, label: h >= 2160 ? '4K · ${h}p' : '${h}p'),
+    for (final h in ctDownloadHeights(formats))
+      if (ctPickDownload(formats, h) case final p?)
+        (height: h, bytes: _len(p.video) + _len(p.audio), label: h >= 2160 ? '4K · ${h}p' : '${h}p'),
     if (opus != null) (height: 0, bytes: _len(opus), label: 'Только звук'),
   ];
 }

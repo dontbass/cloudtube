@@ -7,6 +7,7 @@ import 'package:cloudtube/downloads/download_pick.dart';
 import 'package:cloudtube/videos/models/video.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:logging/logging.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' as yt;
 
 Future<void> check(String id) async {
@@ -47,6 +48,8 @@ Future<void> check(String id) async {
 }
 
 void main() {
+  Logger.root.level = Level.INFO;
+  Logger.root.onRecord.listen((r) => stdout.writeln('  [log] ${r.loggerName}: ${r.message}'));
   ctDirectActive = true;
   CtYtFast.wantAdaptive = true;
   test('живая: популярный ролик', () => check('dQw4w9WgXcQ'), timeout: const Timeout(Duration(minutes: 2)));

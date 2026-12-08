@@ -203,28 +203,43 @@ class DownloadManagerCubit extends Cubit<DownloadManagerState> {
       if (Platform.isWindows) return _windowsDownload(vid, server, downloadedVideo, quality, audioOnly);
 
       String? videoUrl;
+      var mp4 = false; // H.264 + AAC в MP4 вместо VP9 + Opus в WebM
 
       if (!audioOnly) {
-        // FormatStream stream = vid.formatStreams
-        //     .firstWhere((element) => element.resolution == quality);
-
-        // WebM-видео нужного качества; если такого нет — лучшее WebM не выше него
-        // (раньше при отсутствии точного качества загрузка падала и оставалась «висеть» в списке)
+        // Лучшее видео не выше выбранного качества. Раньше брали только WebM (VP9), а у многих
+        // роликов VP9 у YouTube есть лишь до 360p — высокие качества там только в H.264 (MP4),
+        // и загрузка молча сваливалась на 360p. Теперь VP9 или H.264 — что выше; при равенстве VP9.
+        // AV1 не берём: его склейку поддерживают не все версии Android.
         int h(AdaptiveFormat f) =>
             int.tryParse(RegExp(r'(\d+)p').firstMatch(f.qualityLabel ?? f.resolution ?? '')?.group(1) ?? '') ?? 0;
         final want = int.tryParse(quality.replaceAll(RegExp(r'\D'), '')) ?? 720;
-        final webm = vid.adaptiveFormats!.where((f) => f.type.contains('video/webm') && h(f) > 0).toList()
-          ..sort((a, b) => h(b).compareTo(h(a)));
-        final stream = webm.where((f) => h(f) <= want).firstOrNull ?? webm.lastOrNull;
+        AdaptiveFormat? best(bool Function(AdaptiveFormat) ok) {
+          final l = vid.adaptiveFormats!.where((f) => ok(f) && h(f) > 0 && f.url.isNotEmpty).toList()
+            ..sort((a, b) => h(b).compareTo(h(a)));
+          return l.where((f) => h(f) <= want).firstOrNull ?? l.lastOrNull;
+        }
+
+        final webm = best((f) => f.type.contains('video/webm'));
+        final avc = best((f) => f.type.contains('video/mp4') && f.type.contains('avc1'));
+        final hasAac = vid.adaptiveFormats!.any((f) => f.type.contains('audio/mp4') && f.url.isNotEmpty);
+        int fit(AdaptiveFormat? f) => f == null ? -1 : (h(f) <= want ? h(f) : -h(f));
+        final AdaptiveFormat? stream;
+        if (avc != null && hasAac && (webm == null || fit(avc) > fit(webm))) {
+          stream = avc;
+          mp4 = true;
+        } else {
+          stream = webm;
+        }
         if (stream == null) {
           await onDownloadError('Нет подходящего видеопотока', downloadedVideo);
           return false;
         }
+        log.info('загрузка ${vid.videoId}: ${h(stream)}p ${mp4 ? 'H.264/MP4' : 'VP9/WebM'} (выбрано $quality)');
         videoUrl = stream.url;
       }
       final audio = vid.adaptiveFormats!
           .sortByReversed((e) => int.parse(e.bitrate ?? "0"))
-          .where((element) => element.type.contains("audio/webm"))
+          .where((element) => element.type.contains(mp4 ? "audio/mp4" : "audio/webm") && element.url.isNotEmpty)
           .firstOrNull;
       if (audio == null) {
         await onDownloadError('Нет звуковой дорожки', downloadedVideo);
@@ -263,10 +278,12 @@ class DownloadManagerCubit extends Cubit<DownloadManagerState> {
 
       // download video
       var mediaPath = await downloadedVideo.downloadPath;
+      if (mp4) mediaPath = mediaPath.replaceFirst(RegExp(r'\.webm$'), '.mp4');
 
       final tempDir = await getTemporaryDirectory();
-      final audioPath = '${tempDir.path}/${videoId}_audio.webm';
-      final videoPath = '${tempDir.path}/${videoId}_video.webm';
+      final ext = mp4 ? 'mp4' : 'webm';
+      final audioPath = '${tempDir.path}/${videoId}_audio.${mp4 ? 'm4a' : 'webm'}';
+      final videoPath = '${tempDir.path}/${videoId}_video.$ext';
 
       log.info(
           "Downloading video ${vid.title}, audioOnly ? $audioOnly, quality: $quality  to path: $tempDir");

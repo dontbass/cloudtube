@@ -213,7 +213,7 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
         CtTrace.mark('плеер: $why — сбой №$n, обычный поток вместо DASH');
     }
     final pos = videoController?.videoPlayerController?.value.position;
-    if (ctDirectActive) ctDirectForget(id);
+    if (ctDirectFor(id)) ctDirectForget(id);
     try {
       final fresh = await service.getVideo(id);
       if (isClosed || state.video?.videoId != id) return;
@@ -357,8 +357,9 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
         final id = v.videoId;
         // свой сервер: тоже одно качество своим DASH (как без сервера). DASH сервера и
         // ExoPlayer сами держали 360p, а без DASH сервера у YouTube есть только 360p
-        final ownQuality = ctDirectActive || (v.liveNow != true && (v.adaptiveFormats ?? const []).isNotEmpty);
-        if (!ctDirectActive && ownQuality) {
+        final direct = ctDirectFor(id);
+        final ownQuality = direct || (v.liveNow != true && (v.adaptiveFormats ?? const []).isNotEmpty);
+        if (!direct && ownQuality) {
           final proxy = service.useProxy();
           CtDashLocal.rememberInvidious(id, v.adaptiveFormats!, (v.lengthSeconds ?? 0) * 1000,
               (f) => f.url.startsWith('/')
@@ -375,10 +376,10 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
           formatStreams: v.formatStreams ?? const <FormatStream>[],
           serverUrl: server.url,
           serverHeaders: server.headersForUrl,
-          useProxy: service.useProxy(),
+          useProxy: !direct && service.useProxy(),
           useServerDash: isUsingDash(),
           tvDirect: ownQuality,
-          hlsSingle: ctDirectActive,
+          hlsSingle: direct,
           noOwnDash: _ctNoDashFor == id,
           cap: _ctCapFor == id ? _ctCapOverride! : ctTvQualityCap,
           itag: _ctItagFor == id ? _ctItag : null,
@@ -833,7 +834,7 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
   @override
   bool isUsingDash() {
     // без сервера нет DASH-манифеста Invidious: HLS или обычный поток
-    return settings.state.useDash && !_forceProgressive && !ctDirectActive;
+    return settings.state.useDash && !_forceProgressive && !ctDirectFor(state.video?.videoId ?? '');
   }
 
   @override

@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import '../../cloudtube/audio_tracks.dart';
-import '../../cloudtube/direct.dart' show ctDirectStreamHeaders, ctDirectActive;
+import '../../cloudtube/direct.dart' show ctDirectStreamHeaders, ctDirectFor;
 import '../../cloudtube/hls_local.dart';
 import '../../videos/models/format_stream.dart';
 
@@ -170,7 +170,7 @@ Future<CtStreamChoice> ctPickStream(CtStreamRequest r) async {
   if (isHls) {
     // несколько звуковых дорожек — плееру только выбранная (по умолчанию оригинал)
     // (только YouTube напрямую: трансляции своего сервера с одной дорожкой не ждут лишний запрос)
-    final a = ctDirectActive ? await CtHlsLocal.audioFiltered(r.videoId, url, headers) : null;
+    final a = ctDirectFor(r.videoId) ? await CtHlsLocal.audioFiltered(r.videoId, url, headers) : null;
     return CtStreamChoice(kind: CtStreamKind.hls, url: a ?? url, headers: headers);
   }
   if (r.useServerDash) return CtStreamChoice(kind: CtStreamKind.serverDash, url: url, headers: headers);

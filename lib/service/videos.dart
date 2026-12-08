@@ -3,18 +3,47 @@ part of '../service.dart';
 /// Запросы: видео, поиск, тренды, SponsorBlock, DeArrow, дизлайки.
 mixin VideoApi on ServiceBase {
   Future<Video> getVideo(String videoId, {Server? serverOverride}) async {
-    var req = await buildRequest(urlGetVideo,
-        pathParams: {':id': videoId},
-        utf16: true,
-        serverOverride: serverOverride);
-    final response = await httpClient.get(req.uri, headers: req.headers);
-
-    var video = Video.fromJson((await handleResponse(response)) as Map<String, dynamic>);
+    var video = await _videoFromServerOrYoutube(videoId, serverOverride);
     video = (await DeArrow.processVideos([video]))[0];
     video = video.copyWith(
         recommendedVideos:
             (await postProcessVideos(video.recommendedVideos)).cast());
     return video;
+  }
+
+  Future<Video> _videoRaw(String videoId, Server? serverOverride, {Duration? timeout}) async {
+    final req = await buildRequest(urlGetVideo,
+        pathParams: {':id': videoId}, utf16: true, serverOverride: serverOverride);
+    var f = httpClient.get(req.uri, headers: req.headers);
+    if (timeout != null) f = f.timeout(timeout);
+    return Video.fromJson((await handleResponse(await f)) as Map<String, dynamic>);
+  }
+
+  /// Свой сервер не отдал видео (сбой компаньона, YouTube не пускает сервер) — берём его
+  /// напрямую с YouTube, как в режиме без сервера, и играем этим путём.
+  Future<Video> _videoFromServerOrYoutube(String videoId, Server? serverOverride) async {
+    if (ctDirectActive || serverOverride != null) {
+      return _videoRaw(videoId, serverOverride);
+    }
+    Object? err;
+    try {
+      final v = await _videoRaw(videoId, null, timeout: const Duration(seconds: 12));
+      final playable = v.liveNow == true ||
+          (v.hlsUrl ?? '').isNotEmpty ||
+          (v.adaptiveFormats ?? const []).any((f) => f.url.isNotEmpty) ||
+          (v.formatStreams ?? const []).any((f) => f.url.isNotEmpty);
+      if (playable) {
+        ctDirectFallback.remove(videoId);
+        return v;
+      }
+      err = 'нет потоков';
+    } catch (e) {
+      err = e;
+    }
+    log.warning('свой сервер не отдал видео $videoId ($err) — играем напрямую с YouTube');
+    final v = await _videoRaw(videoId, const Server(url: kCtDirectUrl));
+    ctDirectFallback.add(videoId);
+    return v;
   }
 
   Future<List<Video>> getTrending({String? type}) async {

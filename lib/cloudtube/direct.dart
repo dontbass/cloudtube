@@ -52,6 +52,13 @@ String ctUserAgentForClient(String c) {
 /// Сейчас выбран режим «без сервера» (обновляется при смене сервера).
 bool ctDirectActive = false;
 
+/// Видео, которые свой сервер не смог отдать (сбой компаньона, блок YouTube) и которые
+/// поэтому играем напрямую с YouTube, как без сервера.
+final ctDirectFallback = <String>{};
+
+/// Играть ли это видео как без сервера: режим без сервера или запасной путь для этого видео.
+bool ctDirectFor(String id) => ctDirectActive || ctDirectFallback.contains(id);
+
 /// Забыть один ролик (при восстановлении после сбоя — свежие ссылки на потоки).
 void ctDirectForget(String id) => _CtDirect.instance._videoCache.remove(id);
 

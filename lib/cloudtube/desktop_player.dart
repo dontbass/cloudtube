@@ -235,7 +235,7 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
     String url;
     String? audio;
     String? uaSource; // адрес YouTube, по которому выбирается User-Agent (локальный плейлист его не несёт)
-    if (ctDirectActive && (v.hlsUrl ?? '').isNotEmpty) {
+    if (ctDirectFor(v.videoId) && (v.hlsUrl ?? '').isNotEmpty) {
       // без сервера: HLS от YouTube — один поток со звуком, стартует быстро; при нескольких
       // звуковых дорожках — только выбранная (по умолчанию оригинал, а не автодубляж)
       uaSource = v.hlsUrl!;
@@ -248,7 +248,7 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
       if (stale()) return;
       setState(() {}); // показать меню «Звук» и «Качество» (качества известны после плейлиста)
       audio = null;
-    } else if (ctDirectActive && _quality != null && _audioItag != null) {
+    } else if (ctDirectFor(v.videoId) && _quality != null && _audioItag != null) {
       url = (v.adaptiveFormats ?? const []).firstWhere((f) => f.itag == _quality!.videoItag).url;
       // у дорожек разных языков itag одинаковый — берём сам формат выбранной дорожки
       audio = (_pickAudio(v) ?? (v.adaptiveFormats ?? const []).firstWhere((f) => f.itag == _audioItag)).url;
@@ -285,7 +285,7 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
       // User-Agent того клиента YouTube, для которого выдана ссылка (иначе 403)
       await np.setProperty(
           'user-agent',
-          ctDirectActive
+          ctDirectFor(v.videoId)
               ? (ctDirectStreamHeaders(uaSource ?? url)['User-Agent'] ?? kCtIosUserAgent)
               : 'Mozilla/5.0 CloudTube');
     }
@@ -418,7 +418,7 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
       return;
     }
     final pos = _player.state.position;
-    if (ctDirectActive) ctDirectForget(id);
+    if (ctDirectFor(id)) ctDirectForget(id);
     try {
       _full = await service.getVideo(id);
     } catch (e) {
@@ -488,7 +488,7 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
               ],
             ),
           // без сервера (HLS через прокси): качества из плейлиста, выбор — потолок для прокси
-          if (ctDirectActive && (_full?.hlsUrl ?? '').isNotEmpty && (CtHlsLocal.hlsHeights[v.videoId] ?? const []).isNotEmpty)
+          if (ctDirectFor(v.videoId) && (_full?.hlsUrl ?? '').isNotEmpty && (CtHlsLocal.hlsHeights[v.videoId] ?? const []).isNotEmpty)
             PopupMenuButton<int>(
               tooltip: 'Качество',
               icon: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -511,7 +511,7 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
                       child: Text('${h}p')),
               ],
             ),
-          if (_qualities.isNotEmpty && !(ctDirectActive && (_full?.hlsUrl ?? '').isNotEmpty))
+          if (_qualities.isNotEmpty && !(ctDirectFor(v.videoId) && (_full?.hlsUrl ?? '').isNotEmpty))
             PopupMenuButton<_Quality>(
               tooltip: 'Качество',
               icon: Row(mainAxisSize: MainAxisSize.min, children: [

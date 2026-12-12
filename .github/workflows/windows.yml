@@ -111,11 +111,6 @@ jobs:
           # версия для самообновления
           @{ version = "1.1.${{ github.run_number }}" } | ConvertTo-Json | Out-File -Encoding utf8 CloudTube-windows.json
 
-      - uses: actions/upload-artifact@v4
-        with:
-          retention-days: 1
-          name: CloudTube-windows-x64
-          path: CloudTube-windows-x64.zip
 
       # Пробная версия: отдельный пре-релиз windows-preview (перезаписывается).
       # Пре-релизы не видны обновлению Android-приложения (оно смотрит только releases/latest).
@@ -193,16 +188,6 @@ jobs:
           Start-Sleep -Seconds 1
           Get-Content direct.out.txt -ErrorAction SilentlyContinue | Select-String -Pattern "CtDirect|SEVERE|WARNING|Error" | Select-Object -Last 40
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          retention-days: 1
-          name: smoke
-          path: |
-            smoke.png
-            smoke-status.txt
-            app.out.txt
-            app.err.txt
 
   # Контроль: Android-сборка из этой же ветки (без подписи и релиза) — чтобы изменения для Windows
   # ничего не сломали на телефоне.

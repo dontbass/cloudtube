@@ -870,7 +870,7 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
         ? const []
         : ctParseChapters(
             (v.description ?? '').isNotEmpty ? v.description : v.descriptionHtml,
-            length: Duration(seconds: v.lengthSeconds));
+            length: Duration(seconds: v.lengthSeconds ?? 0));
     _ctSponsor.clear();
     if (_ctSbMuted) {
       _ctSbMuted = false;

@@ -239,7 +239,7 @@ class _CtWatchBodyState extends State<CtWatchBody> {
           ),
         // главы из описания: ленточка «время — название», нажатие — к этому месту ролика
         if (ctParseChapters((v.description ?? '').isNotEmpty ? v.description : v.descriptionHtml,
-                length: Duration(seconds: v.lengthSeconds))
+                length: Duration(seconds: v.lengthSeconds ?? 0))
             case final chapters when chapters.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),

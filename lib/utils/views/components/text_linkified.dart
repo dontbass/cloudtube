@@ -7,7 +7,6 @@ import 'package:cloudtube/player/states/player.dart';
 import 'package:cloudtube/router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../globals.dart';
 import '../../models/timestamp_linkifier.dart';
 
 class TextLinkified extends StatelessWidget {

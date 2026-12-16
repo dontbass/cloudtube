@@ -102,6 +102,9 @@ abstract final class CtNoDpi {
     _server = s;
   }
 
+  /// Сколько соединений с нарезкой прошло (для журнала и проверок).
+  static int fragmented = 0;
+
   static Future<void> _handle(Socket client) async {
     Socket? remote;
     try {
@@ -123,6 +126,7 @@ abstract final class CtNoDpi {
           if (hdr[0] == 0x16) {
             final body = await r.read((hdr[3] << 8) | hdr[4]).timeout(const Duration(seconds: 15));
             await _sendHello(remote, hdr, body, m);
+            fragmented++;
           } else {
             remote.add(hdr);
           }

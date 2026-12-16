@@ -100,6 +100,9 @@ abstract final class CtPrefs {
   /// ТВ: переключать частоту экрана под видео (50 Гц для эфирных каналов и т. п.).
   static final afr = _bool('ct-afr', true);
 
+  /// Обход замедления YouTube: 0 — выключен, 1–3 — варианты (см. nodpi.dart).
+  static final noDpi = _int('ct-nodpi', 0, min: 0, max: 3);
+
   /// Компактный вид для невысоких экранов: auto / on / off.
   static final compactMode = _string('ct-compact');
 

@@ -15,6 +15,12 @@ import cl.puntito.simple_pip_mode.PipCallbackHelper
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.IOException
+import java.net.SocketAddress
+import java.net.URI
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.ProxySelector
 import java.io.File
 import java.nio.ByteBuffer
 
@@ -51,15 +57,18 @@ class MainActivity : AudioServiceActivity() {
         super.configureFlutterEngine(flutterEngine)
         callbackHelper.configureFlutterEngine(flutterEngine)
 
-        // CloudTube: что умеют декодеры устройства (4K, звук MP2/AC-3) — для выбора качества YouTube
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cloudtube/media").setMethodCallHandler { call, result ->
+        // CloudTube: обход замедления YouTube — плеер (ExoPlayer, HttpURLConnection) к доменам
+        // YouTube идёт через локальный прокси приложения (lib/cloudtube/nodpi.dart)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cloudtube/net").setMethodCallHandler { call, result ->
+            if (call.method != "proxy") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
             try {
-                when (call.method) {
-                    "caps" -> result.success(mediaCaps())
-                    else -> result.notImplemented()
-                }
+                ctSetProxy(call.argument<Int>("port"), call.argument<List<String>>("hosts") ?: emptyList())
+                result.success(true)
             } catch (e: Exception) {
-                result.error("media", e.message, null)
+                result.error("net", e.message, null)
             }
         }
 
@@ -96,7 +105,18 @@ class MainActivity : AudioServiceActivity() {
         }
 
         // CloudTube: склейка скачанных видео и звука (без перекодирования)
+        // CloudTube: декодеры устройства (caps) и склейка скачанных видео и звука (mux).
+        // Один обработчик на канал: второй setMethodCallHandler на то же имя заменял первый,
+        // и «caps» (4K, звук MP2/AC-3) давно отвечал «не реализовано».
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cloudtube/media").setMethodCallHandler { call, result ->
+            if (call.method == "caps") {
+                try {
+                    result.success(mediaCaps())
+                } catch (e: Exception) {
+                    result.error("media", e.message, null)
+                }
+                return@setMethodCallHandler
+            }
             if (call.method != "mux") {
                 result.notImplemented()
                 return@setMethodCallHandler
@@ -114,6 +134,32 @@ class MainActivity : AudioServiceActivity() {
                 }
             }.start()
         }
+    }
+
+    private var ctBaseSelector: ProxySelector? = null
+
+    private fun ctSetProxy(port: Int?, hosts: List<String>) {
+        if (ctBaseSelector == null) ctBaseSelector = ProxySelector.getDefault()
+        val base = ctBaseSelector
+        if (port == null) {
+            ProxySelector.setDefault(base)
+            return
+        }
+        val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", port))
+        ProxySelector.setDefault(object : ProxySelector() {
+            override fun select(uri: URI?): MutableList<Proxy> {
+                val h = (uri?.host ?: "").lowercase().trimEnd('.')
+                val scheme = uri?.scheme?.lowercase()
+                if ((scheme == "https" || scheme == "http") && hosts.any { h == it || h.endsWith(".$it") }) {
+                    return mutableListOf(proxy)
+                }
+                return base?.select(uri) ?: mutableListOf(Proxy.NO_PROXY)
+            }
+
+            override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {
+                base?.connectFailed(uri, sa, ioe)
+            }
+        })
     }
 
     private fun mux(videoPath: String, audioPath: String, outPath: String) {

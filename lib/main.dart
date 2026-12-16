@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/nodpi.dart';
 import 'package:cloudtube/cloudtube/tv_scale.dart';
 import 'package:cloudtube/videos/models/video.dart';
 import 'package:cloudtube/settings/models/db/server.dart';
@@ -111,6 +112,13 @@ Future<void> main(List<String> args) async {
     if (vid != null && vid.isNotEmpty) {
       Future.delayed(const Duration(seconds: 12), () => CtDesktopPlayer.open(Video(videoId: vid)));
     }
+  }
+
+  // обход замедления YouTube — до первых запросов к YouTube; запуск не задерживает дольше 2 с
+  if (CtPrefs.noDpi.value != 0) {
+    try {
+      await CtNoDpi.apply().timeout(const Duration(seconds: 2));
+    } catch (_) {}
   }
 
   late final bool hasServer;

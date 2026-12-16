@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/nodpi_settings.dart';
 import 'package:cloudtube/cloudtube/tv_link.dart';
 import 'package:cloudtube/cloudtube/connect.dart';
 import 'package:cloudtube/cloudtube/direct.dart';
@@ -276,6 +277,17 @@ class TVSettingsScreen extends StatelessWidget {
                               : "",
                           onSelected: openManageServers);
                     }),
+                StatefulBuilder(
+                  builder: (context, setLocal) => SettingsTile(
+                    title: 'Обход замедления YouTube',
+                    leading: const Icon(Icons.vpn_lock_outlined),
+                    description: ctNoDpiLabel(),
+                    onSelected: (context) async {
+                      await ctNoDpiDialog(context);
+                      setLocal(() {});
+                    },
+                  ),
+                ),
                 SettingsTitle(title: locals.videoPlayer),
                 SettingsTile(
                   title: 'Автовоспроизведение',

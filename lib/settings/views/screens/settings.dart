@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/nodpi_settings.dart';
 import 'package:cloudtube/cloudtube/mode_switch.dart';
 import 'package:cloudtube/cloudtube/direct.dart';
 import 'package:cloudtube/cloudtube/theme.dart';
@@ -50,6 +51,15 @@ class SettingsScreen extends StatelessWidget {
             // одним нажатием туда и обратно: к своему серверу — тот же адрес и вход, что были
             onTap: () async {
               await ctToggleMode(ctx, toDirect: !ctDirectActive);
+              if (ctx.mounted) (ctx as Element).markNeedsBuild();
+            },
+          ),
+          CtCard(
+            icon: Icons.vpn_lock_outlined,
+            title: 'Обход замедления YouTube',
+            subtitle: ctNoDpiLabel(),
+            onTap: () async {
+              await ctNoDpiDialog(ctx);
               if (ctx.mounted) (ctx as Element).markNeedsBuild();
             },
           ),

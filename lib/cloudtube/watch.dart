@@ -1,3 +1,5 @@
+import 'package:cloudtube/cloudtube/chapters.dart';
+import 'theme.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:cloudtube/globals.dart';
 import 'package:cloudtube/player/states/player.dart';
@@ -234,6 +236,49 @@ class _CtWatchBodyState extends State<CtWatchBody> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(color: colors.surfaceContainer, borderRadius: BorderRadius.circular(12)),
             child: TextLinkified(text: v.description ?? '', video: v, player: player),
+          ),
+        // главы из описания: ленточка «время — название», нажатие — к этому месту ролика
+        if (ctParseChapters((v.description ?? '').isNotEmpty ? v.description : v.descriptionHtml,
+                length: Duration(seconds: v.lengthSeconds))
+            case final chapters when chapters.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: SizedBox(
+              height: 64,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                itemCount: chapters.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, i) {
+                  final c = chapters[i];
+                  return Material(
+                    color: colors.surfaceContainer,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () {
+                        final playing = player.state.currentlyPlaying?.videoId == v.videoId;
+                        if (playing) {
+                          player.seek(c.start);
+                        } else {
+                          player.playVideo([v], startAt: c.start);
+                        }
+                      },
+                      child: Container(
+                        width: 180,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(ctChapterTime(c.start),
+                              style: TextStyle(color: ctAccent(colors), fontWeight: FontWeight.w600)),
+                          Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ]),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
         // карточка комментариев
         Padding(

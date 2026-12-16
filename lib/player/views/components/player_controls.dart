@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/chapters.dart';
 import 'package:cloudtube/cloudtube/theme.dart';
 import 'dart:math';
 
@@ -566,7 +567,20 @@ class PlayerControls extends StatelessWidget {
                                 child: Padding(
                                     padding: const EdgeInsets.only(
                                         top: 16.0, right: 8),
-                                    child: Row(
+                                    child: Column(
+                                     crossAxisAlignment: CrossAxisAlignment.start,
+                                     mainAxisSize: MainAxisSize.min,
+                                     children: [
+                                      // название текущей главы над полосой перемотки
+                                      if (ctChapterAt(ctChapters.value, playerState.position) case final ch?)
+                                        Padding(
+                                          padding: const EdgeInsets.only(left: 20, right: 8),
+                                          child: Text(ch.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: textTheme.bodySmall?.copyWith(color: Colors.white70)),
+                                        ),
+                                      Row(
                                       children: [
                                         Expanded(
                                           child: SizedBox(
@@ -600,7 +614,8 @@ class PlayerControls extends StatelessWidget {
                                               ?.copyWith(color: Colors.white),
                                         ),
                                       ],
-                                    )),
+                                    ),
+                                    ])),
                               ),
                             ],
                           ),

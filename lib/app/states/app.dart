@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/links.dart';
 import 'package:cloudtube/cloudtube/direct.dart';
 import 'package:cloudtube/cloudtube/yt_account.dart';
 import 'dart:async';
@@ -48,7 +49,7 @@ class AppCubit extends Cubit<AppState> {
     intentDataStreamSubscription =
         ReceiveSharingIntent.instance.getMediaStream().listen((shared) {
       final String? value = shared
-          .where((element) => element.type == SharedMediaType.url)
+          .where((element) => element.type == SharedMediaType.url || element.type == SharedMediaType.text)
           .map((e) => e.path)
           .firstOrNull;
       if (value != null) {
@@ -61,7 +62,7 @@ class AppCubit extends Cubit<AppState> {
     // For sharing or opening urls/text coming from outside the app while the app is closed
     ReceiveSharingIntent.instance.getInitialMedia().then((shared) {
       final String? value = shared
-          .where((element) => element.type == SharedMediaType.url)
+          .where((element) => element.type == SharedMediaType.url || element.type == SharedMediaType.text)
           .map((e) => e.path)
           .firstOrNull;
       if (value != null) {
@@ -82,29 +83,15 @@ class AppCubit extends Cubit<AppState> {
   void openAppLink(String url, bool fullStack) {
     try {
       log.fine('opening $url, full stack: $fullStack');
-      Uri uri = Uri.parse(url);
-      String? videoId;
-      if (youtubeHosts.contains(uri.host)) {
-        if (uri.pathSegments.length == 1 &&
-            uri.pathSegments.contains("watch") &&
-            uri.queryParameters.containsKey('v')) {
-          videoId = uri.queryParameters['v']!;
-        }
-        if (uri.host == 'youtu.be' && uri.pathSegments.length == 1) {
-          videoId = uri.pathSegments[0];
-        }
-
-        if (videoId != null) {
-          if (fullStack) {
-            appRouter.replaceAll([
-              MainRoute(children: [
-                const MainContentRoute(),
-                VideoRoute(videoId: videoId)
-              ])
-            ]);
-          } else {
-            appRouter.push(VideoRoute(videoId: videoId));
-          }
+      // youtube.com/watch, youtu.be, /shorts/, /live/, /embed/, vnd.youtube:… (ссылки ТВ-лаунчеров)
+      final videoId = ctVideoIdFromLink(url);
+      if (videoId != null) {
+        if (fullStack) {
+          appRouter.replaceAll([
+            MainRoute(children: [const MainContentRoute(), VideoRoute(videoId: videoId)])
+          ]);
+        } else {
+          appRouter.push(VideoRoute(videoId: videoId));
         }
       }
     } catch (err, stacktrace) {

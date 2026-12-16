@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/chapters.dart';
 import '../../cloudtube/sponsor_toast.dart';
 import '../../cloudtube/up_next.dart';
 import 'package:cloudtube/cloudtube/platform.dart';
@@ -863,6 +864,13 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
 
   Future<void> setSponsorBlock() async {
     final id = state.currentlyPlaying?.videoId;
+    // главы из описания ролика — для полосы перемотки и кнопки «вверх» на ТВ
+    final v = state.currentlyPlaying;
+    ctChapters.value = v == null
+        ? const []
+        : ctParseChapters(
+            (v.description ?? '').isNotEmpty ? v.description : v.descriptionHtml,
+            length: Duration(seconds: v.lengthSeconds));
     _ctSponsor.clear();
     if (_ctSbMuted) {
       _ctSbMuted = false;

@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/links.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:cloudtube/videos/models/video.dart';
 import 'package:flutter/material.dart';
@@ -32,19 +33,10 @@ class TextLinkified extends StatelessWidget {
 
   void openLink(BuildContext context, LinkableElement link) {
     if (link is UrlElement) {
-      var uri = Uri.parse(link.url);
-      if (youtubeHosts.contains(uri.host)) {
-        if (uri.pathSegments.length == 1 &&
-            uri.pathSegments.contains("watch") &&
-            uri.queryParameters.containsKey('v')) {
-          String videoId = uri.queryParameters['v']!;
-          AutoRouter.of(context).push(VideoRoute(videoId: videoId));
-        }
-        if (uri.host == 'youtu.be' && uri.pathSegments.length == 1) {
-          String videoId = uri.pathSegments[0];
-
-          AutoRouter.of(context).push(VideoRoute(videoId: videoId));
-        }
+      // ссылка на ролик (watch, youtu.be, shorts, live…) — открываем у себя, остальное — в браузере
+      final videoId = ctVideoIdFromLink(link.url);
+      if (videoId != null) {
+        AutoRouter.of(context).push(VideoRoute(videoId: videoId));
       } else {
         launchUrl(Uri.parse(link.url), mode: LaunchMode.externalApplication);
       }

@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/chapters.dart';
 import 'dart:async';
 import 'package:bloc/bloc.dart';
 import 'package:cloudtube/videos/models/video.dart';
@@ -67,6 +68,15 @@ class TvPlayerControlsCubit extends Cubit<TvPlayerControlsState> {
       if (timeLineControl && arrows && event is KeyDownEvent) {
         _ctEnterSeek();
         return _ctSeekKey(event);
+      }
+      // вверх при просмотре — к следующей главе (как в SmartTube), если в ролике есть главы;
+      // на последней главе — как раньше, панель кнопок
+      if (timeLineControl && k == LogicalKeyboardKey.arrowUp && ctChapters.value.isNotEmpty) {
+        if (event is KeyUpEvent && !_ctChapterJump()) {
+          emit(state.copyWith(displayControls: true));
+          showUi();
+        }
+        return KeyEventResult.handled;
       }
       if (k == LogicalKeyboardKey.arrowDown && (timeLineControl || state.displayControls)) {
         // вниз — к полосе перемотки (из панели кнопок тоже)
@@ -187,6 +197,8 @@ class TvPlayerControlsCubit extends Cubit<TvPlayerControlsState> {
       _ctExitSeek();
       player.play();
     } else if (k == LogicalKeyboardKey.arrowUp) {
+      // на полосе перемотки «вверх» — метка на следующую главу; глав нет или эта последняя — панель кнопок
+      if (_ctChapterJump()) return KeyEventResult.handled;
       _ctExitSeek();
       emit(state.copyWith(controlsOpacity: 1, displayControls: true));
     } else if (k == LogicalKeyboardKey.arrowDown) {
@@ -198,6 +210,24 @@ class TvPlayerControlsCubit extends Cubit<TvPlayerControlsState> {
       return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
+  }
+
+  /// Метка перемотки — на начало следующей главы; через мгновение перематываем туда.
+  /// false — глав нет или дальше глав нет.
+  bool _ctChapterJump() {
+    final list = ctChapters.value;
+    if (list.isEmpty || (player.state.currentlyPlaying?.liveNow ?? false)) return false;
+    final next = ctNextChapter(list, ctSeek.value ?? player.state.position);
+    if (next == null) return false;
+    if (!ctSeekMode) _ctEnterSeek();
+    ctSeek.value = next.start;
+    _ctCommit?.cancel();
+    _ctCommit = Timer(const Duration(milliseconds: 900), () {
+      final p = ctSeek.value;
+      if (!isClosed && p != null) player.seek(p);
+    });
+    _ctArmIdle();
+    return true;
   }
 
   // ——— мышь ———

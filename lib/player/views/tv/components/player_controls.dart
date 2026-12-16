@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/chapters.dart';
 import '../../../../cloudtube/sponsor_toast.dart';
 import '../../../../cloudtube/tv_channels.dart';
 import '../../../../cloudtube/up_next.dart';
@@ -441,6 +442,15 @@ class TvPlayerControls extends StatelessWidget {
                                                           color: seek != null ? accent : Colors.white,
                                                           borderRadius: BorderRadius.circular(6)),
                                                     ),
+                                                    // границы глав — тёмные риски поперёк полосы
+                                                    if (total > 0)
+                                                      for (final ch in ctChapters.value.skip(1))
+                                                        Positioned(
+                                                          left: (c.maxWidth * ch.start.inMilliseconds / total - 1.5)
+                                                              .clamp(0.0, c.maxWidth - 3),
+                                                          child: Container(
+                                                              width: 3, height: h, color: Colors.black.withValues(alpha: 0.6)),
+                                                        ),
                                                     if (seek != null)
                                                       Positioned(
                                                         left: (c.maxWidth * f - 12).clamp(0.0, c.maxWidth - 24),
@@ -464,11 +474,30 @@ class TvPlayerControls extends StatelessWidget {
                                     padding: const EdgeInsets.only(left: 16.0),
                                     child: ValueListenableBuilder<Duration?>(
                                       valueListenable: cubit.ctSeek,
-                                      builder: (context, seek, _) => Text(
-                                        '${prettyDurationCustom(seek ?? position)} / ${prettyDurationCustom(player.duration)}',
-                                        style: textTheme.titleLarge
-                                            ?.copyWith(color: seek != null ? const Color(0xFF8AB4F8) : Colors.white),
-                                      ),
+                                      builder: (context, seek, _) {
+                                        final time = Text(
+                                          '${prettyDurationCustom(seek ?? position)} / ${prettyDurationCustom(player.duration)}',
+                                          style: textTheme.titleLarge
+                                              ?.copyWith(color: seek != null ? const Color(0xFF8AB4F8) : Colors.white),
+                                        );
+                                        // название главы над временем (на метке перемотки — главы метки)
+                                        final ch = ctChapterAt(ctChapters.value, seek ?? position);
+                                        if (ch == null) return time;
+                                        return Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment: CrossAxisAlignment.end,
+                                          children: [
+                                            ConstrainedBox(
+                                              constraints: const BoxConstraints(maxWidth: 420),
+                                              child: Text(ch.title,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: textTheme.titleMedium?.copyWith(color: Colors.white70)),
+                                            ),
+                                            time,
+                                          ],
+                                        );
+                                      },
                                     ),
                                   )
                               ],

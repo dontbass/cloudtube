@@ -25,6 +25,7 @@ class CtNoDpiPage extends StatefulWidget {
 class _CtNoDpiPageState extends State<CtNoDpiPage> {
   CtDpiCheck? _check;
   bool _running = false;
+  String _status = '';
   final _lines = <String>[];
 
   Future<void> _runCheck() async {
@@ -34,6 +35,8 @@ class _CtNoDpiPageState extends State<CtNoDpiPage> {
     });
     final c = CtDpiCheck((l) {
       if (mounted) setState(() => _lines.add(l));
+    }, onStatus: (st) {
+      if (mounted) setState(() => _status = st);
     });
     _check = c;
     try {
@@ -41,7 +44,12 @@ class _CtNoDpiPageState extends State<CtNoDpiPage> {
     } catch (e) {
       _lines.add('Проверка прервалась: $e');
     } finally {
-      if (mounted) setState(() => _running = false);
+      if (mounted) {
+        setState(() {
+          _running = false;
+          _status = '';
+        });
+      }
     }
   }
 
@@ -82,6 +90,11 @@ class _CtNoDpiPageState extends State<CtNoDpiPage> {
               label: Text(_running ? 'Проверяю…' : 'Проверить и подобрать автоматически'),
             ),
           ),
+          if (_running && _status.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(_status, style: t.bodySmall),
+            ),
           if (_lines.isNotEmpty)
             Container(
               margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -114,8 +127,10 @@ class _CtNoDpiPageState extends State<CtNoDpiPage> {
               await CtPrefs.noDpiDoh.set(v);
               setState(() {});
             },
-            title: const Text('Свой DNS для YouTube'),
-            subtitle: const Text('Адреса YouTube — через зашифрованный DNS (Cloudflare, Google, Quad9), а не у провайдера'),
+            title: const Text('Запасной DNS для YouTube'),
+            subtitle: const Text(
+                'Если провайдер не отдаёт адреса YouTube или подменяет их, взять адреса через зашифрованный DNS '
+                '(Cloudflare, Google, Quad9)'),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),

@@ -271,25 +271,45 @@ class CtDpiProxy {
     }
   }
 
-  /// Соединение с сервером: адрес — через DoH (если включён), путь — напрямую или через ByeDPI.
+  /// Соединение с сервером: адреса — у провайдера (зашифрованный DNS — только если провайдер
+  /// не отдал нормальных адресов), пробуем до трёх по очереди; путь — напрямую или через ByeDPI.
+  ///
+  /// Раньше адрес всегда брался из DoH, и только первый: в части сетей адреса Google из DoH
+  /// недоступны (No route to host), а те, что отдаёт DNS провайдера, работают.
   Future<_CtConn> _open(String host, int port, CtDpiStrategy? st) async {
-    Object target = host;
-    if (st != null && (CtNoDpi.testDoh ?? CtPrefs.noDpiDoh.value) && InternetAddress.tryParse(host) == null) {
-      final ips = await CtDoh.resolve(host).catchError((_) => const <InternetAddress>[]);
-      if (ips.isNotEmpty) target = ips.first;
-    }
+    final ips = st == null ? const <InternetAddress>[] : await ctResolve(host);
+    final targets = <Object>[...ips.take(3)];
+    if (targets.isEmpty) targets.add(host);
+    Object? last;
     if (st?.byedpi != null) {
       try {
         final bp = await byeDpi.ensure(st!.byedpi!);
-        return await ctSocks5Connect(bp, target is InternetAddress ? target.address : host, port);
+        for (final t in targets) {
+          try {
+            return await ctSocks5Connect(bp, t is InternetAddress ? t.address : host, port)
+                .timeout(const Duration(seconds: 8));
+          } catch (e) {
+            last = e;
+            _log.fine('$host через ${t is InternetAddress ? t.address : t}: $e');
+          }
+        }
+        throw last ?? SocketException('нет соединения с $host');
       } on ProcessException catch (e) {
         // движок не запустился — YouTube не должен пропасть совсем: идём без обхода
         _log.warning('ByeDPI недоступен, соединение без обхода: ${e.message}');
       }
     }
-    final s = await Socket.connect(target, port, timeout: const Duration(seconds: 10));
-    s.setOption(SocketOption.tcpNoDelay, true);
-    return _CtConn(s, s);
+    for (final t in targets) {
+      try {
+        final s = await Socket.connect(t, port, timeout: const Duration(seconds: 6));
+        s.setOption(SocketOption.tcpNoDelay, true);
+        return _CtConn(s, s);
+      } catch (e) {
+        last = e;
+        _log.fine('$host через ${t is InternetAddress ? t.address : t}: $e');
+      }
+    }
+    throw last ?? SocketException('нет соединения с $host');
   }
 
   static Future<void> _pipe(_Reader r, Socket client, _CtConn remote) async {
@@ -530,6 +550,37 @@ abstract final class CtDoh {
       client.close(force: true);
     }
   }
+}
+
+/// Адреса сайта для обхода: сначала DNS провайдера; зашифрованный DNS — если провайдер не ответил
+/// или отдал «заглушку» (0.0.0.0, 127.x, частные сети — так часто выглядит блокировка через DNS).
+Future<List<InternetAddress>> ctResolve(String host) async {
+  final ip = InternetAddress.tryParse(host);
+  if (ip != null) return [ip];
+  var sys = const <InternetAddress>[];
+  try {
+    sys = (await InternetAddress.lookup(host).timeout(const Duration(seconds: 4)))
+        .where((a) => a.type == InternetAddressType.IPv4 && !ctBogusIp(a))
+        .toList();
+  } catch (_) {}
+  if (sys.isNotEmpty || !(CtNoDpi.testDoh ?? CtPrefs.noDpiDoh.value)) return sys;
+  try {
+    return await CtDoh.resolve(host);
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// Адрес-«заглушка», которым провайдер подменяет заблокированный сайт.
+bool ctBogusIp(InternetAddress a) {
+  if (a.isLoopback || a.isLinkLocal) return true;
+  final b = a.rawAddress;
+  if (b.length != 4) return false;
+  return b[0] == 0 ||
+      b[0] == 10 ||
+      (b[0] == 172 && b[1] >= 16 && b[1] < 32) ||
+      (b[0] == 192 && b[1] == 168) ||
+      (b[0] == 100 && b[1] >= 64 && b[1] < 128);
 }
 
 /// Ответ DoH в JSON → адреса IPv4 и наименьший TTL.

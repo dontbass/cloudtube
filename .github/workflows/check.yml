@@ -20,5 +20,11 @@ jobs:
       - run: flutter gen-l10n
       - name: Анализатор
         run: dart analyze --fatal-warnings lib test
+      - name: Движок обхода для тестов (ByeDPI под Linux)
+        run: |
+          cc -D_DEFAULT_SOURCE -Ithird_party/byedpi -std=c99 -O2 -o /tmp/ciadpi \
+            third_party/byedpi/{packets,main,conev,proxy,desync,mpool,extend}.c
       - name: Тесты
+        env:
+          CT_CIADPI: /tmp/ciadpi
         run: flutter test --reporter expanded

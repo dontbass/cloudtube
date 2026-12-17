@@ -1,61 +1,135 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'nodpi.dart';
+import 'nodpi_check.dart';
 import 'prefs.dart';
 
-/// Варианты обхода в порядке показа (номера — как в CtPrefs.noDpi / NoDpiTube).
-const _options = <(int, String, String)>[
-  (0, 'Выключен', 'Если YouTube и так работает: VPN, обход на роутере, свой сервер'),
-  (3, 'Вариант 1 — по одному байту', 'Начало соединения режется на кусочки по байту. Обычно хватает'),
-  (2, 'Вариант 2 — имя сайта по 2 байта', 'Если с первым видео не грузится'),
-  (1, 'Вариант 3 — по 2 байта, первый кусок «теряется»',
-      'Для упорных провайдеров; соединение открывается чуть дольше'),
-];
+/// Название стратегии для текущей сети — подпись пункта в настройках.
+String ctNoDpiLabel() => ctDpiStrategy(CtNoDpi.mode).title;
 
-String ctNoDpiLabel() {
-  final m = CtPrefs.noDpi.value;
-  return _options.firstWhere((o) => o.$1 == m, orElse: () => _options.first).$2;
+/// Открыть страницу обхода (телефон и ТВ — пульт ходит по пунктам).
+Future<void> ctNoDpiDialog(BuildContext context) async {
+  await CtNoDpi.refreshNet(force: true);
+  if (!context.mounted) return;
+  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CtNoDpiPage()));
 }
 
-/// Выбор варианта обхода замедления YouTube (телефон и ТВ — пульт ходит по пунктам).
-Future<void> ctNoDpiDialog(BuildContext context) async {
-  final cur = CtPrefs.noDpi.value;
-  final picked = await showDialog<int>(
-    context: context,
-    builder: (ctx) => SimpleDialog(
-      title: const Text('Обход замедления YouTube'),
-      children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
-          child: Text(
-              'Без VPN: приложение само прячет от провайдера, что соединение идёт к YouTube. '
-              'Не поможет, если YouTube заблокирован по адресу. Если видео не грузится — попробуйте другой вариант '
-              'и запустите ролик заново.'),
-        ),
-        for (final o in _options)
-          SimpleDialogOption(
-            onPressed: () => Navigator.of(ctx).pop(o.$1),
-            child: Row(children: [
-              Icon(o.$1 == cur ? Icons.radio_button_checked : Icons.radio_button_unchecked),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(o.$2, style: Theme.of(ctx).textTheme.titleSmall),
-                  Text(o.$3, style: Theme.of(ctx).textTheme.bodySmall),
-                ]),
-              ),
-            ]),
-          ),
-      ],
-    ),
-  );
-  if (picked == null || picked == cur) return;
-  await CtPrefs.noDpi.set(picked);
-  await CtNoDpi.apply();
-  if (context.mounted) {
+class CtNoDpiPage extends StatefulWidget {
+  const CtNoDpiPage({super.key});
+
+  @override
+  State<CtNoDpiPage> createState() => _CtNoDpiPageState();
+}
+
+class _CtNoDpiPageState extends State<CtNoDpiPage> {
+  CtDpiCheck? _check;
+  bool _running = false;
+  final _lines = <String>[];
+
+  Future<void> _runCheck() async {
+    setState(() {
+      _running = true;
+      _lines.clear();
+    });
+    final c = CtDpiCheck((l) {
+      if (mounted) setState(() => _lines.add(l));
+    });
+    _check = c;
+    try {
+      await c.run();
+    } catch (e) {
+      _lines.add('Проверка прервалась: $e');
+    } finally {
+      if (mounted) setState(() => _running = false);
+    }
+  }
+
+  Future<void> _pick(int id) async {
+    await CtNoDpi.setMode(id);
+    if (!mounted) return;
+    setState(() {});
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(picked == 0
-            ? 'Обход выключен'
-            : 'Обход включён. Уже открытый ролик запустите заново')));
+        content: Text(id == 0 ? 'Обход выключен' : 'Включено. Уже открытый ролик запустите заново')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final cur = CtNoDpi.mode;
+    final net = CtNoDpi.cellular ? 'мобильной сети' : 'Wi-Fi и проводной сети';
+    return Scaffold(
+      appBar: AppBar(title: const Text('Обход замедления YouTube')),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Text(
+                'Без VPN: приложение прячет от провайдера, что соединение идёт к YouTube. Стратегия запоминается '
+                'отдельно для Wi-Fi/провода и для мобильной сети. Сейчас — для $net. Не поможет, если YouTube '
+                'заблокирован по адресам или у мобильного оператора белые списки.',
+                style: t.bodyMedium),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: FilledButton.icon(
+              autofocus: true,
+              onPressed: _running ? null : _runCheck,
+              icon: _running
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.network_check),
+              label: Text(_running ? 'Проверяю…' : 'Проверить и подобрать автоматически'),
+            ),
+          ),
+          if (_lines.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainer, borderRadius: BorderRadius.circular(12)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                for (final l in _lines)
+                  Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(l, style: t.bodySmall)),
+                if (!_running && _check != null)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: 'CloudTube: проверка обхода\n${_check!.report}'));
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context)
+                              .showSnackBar(const SnackBar(content: Text('Отчёт скопирован')));
+                        }
+                      },
+                      icon: const Icon(Icons.copy, size: 18),
+                      label: const Text('Скопировать отчёт'),
+                    ),
+                  ),
+              ]),
+            ),
+          SwitchListTile(
+            value: CtPrefs.noDpiDoh.value,
+            onChanged: (v) async {
+              await CtPrefs.noDpiDoh.set(v);
+              setState(() {});
+            },
+            title: const Text('Свой DNS для YouTube'),
+            subtitle: const Text('Адреса YouTube — через зашифрованный DNS (Cloudflare, Google, Quad9), а не у провайдера'),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text('Выбрать вручную', style: t.titleSmall),
+          ),
+          for (final s in ctDpiStrategies.where((s) => s.available))
+            ListTile(
+              leading: Icon(s.id == cur ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+              title: Text(s.title),
+              subtitle: Text(s.hint),
+              onTap: _running ? null : () => _pick(s.id),
+            ),
+        ],
+      ),
+    );
   }
 }

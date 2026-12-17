@@ -60,6 +60,15 @@ class MainActivity : AudioServiceActivity() {
         // CloudTube: обход замедления YouTube — плеер (ExoPlayer, HttpURLConnection) к доменам
         // YouTube идёт через локальный прокси приложения (lib/cloudtube/nodpi.dart)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cloudtube/net").setMethodCallHandler { call, result ->
+            if (call.method == "libDir") {
+                // движок ByeDPI (libciadpi.so) лежит среди нативных библиотек APK
+                result.success(applicationInfo.nativeLibraryDir)
+                return@setMethodCallHandler
+            }
+            if (call.method == "netType") {
+                result.success(ctNetType())
+                return@setMethodCallHandler
+            }
             if (call.method != "proxy") {
                 result.notImplemented()
                 return@setMethodCallHandler
@@ -133,6 +142,21 @@ class MainActivity : AudioServiceActivity() {
                     runOnUiThread { result.error("mux", e.message ?: e.toString(), null) }
                 }
             }.start()
+        }
+    }
+
+    private fun ctNetType(): String {
+        return try {
+            val cm = getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return "other"
+            when {
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+                else -> "other"
+            }
+        } catch (e: Exception) {
+            "other"
         }
     }
 

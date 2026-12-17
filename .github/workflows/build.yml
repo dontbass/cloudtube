@@ -85,6 +85,9 @@ jobs:
       - name: Splash
         run: dart run flutter_native_splash:create
 
+      - name: Движок обхода (ByeDPI)
+        run: bash tool/build_byedpi_android.sh
+
       - name: Build APK
         env:
           ANDROID_KEY_FILE: /tmp/key.properties

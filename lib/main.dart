@@ -115,7 +115,7 @@ Future<void> main(List<String> args) async {
   }
 
   // обход замедления YouTube — до первых запросов к YouTube; запуск не задерживает дольше 2 с
-  if (CtPrefs.noDpi.value != 0) {
+  if (CtPrefs.noDpi.value != 0 || CtPrefs.noDpiMobile.value != 0) {
     try {
       await CtNoDpi.apply().timeout(const Duration(seconds: 2));
     } catch (_) {}

@@ -53,7 +53,10 @@ List<Uint8List> splitRecords(Uint8List x) {
 
 void main() {
   late Uint8List hello;
-  setUpAll(() async => hello = await captureHello());
+  setUpAll(() async {
+    CtNoDpi.testDoh = false;
+    hello = await captureHello();
+  });
 
   test('имя сайта находится в настоящем ClientHello', () {
     final body = Uint8List.sublistView(hello, 5);
@@ -87,7 +90,119 @@ void main() {
     expect(CtNoDpi.isTarget('notyoutube.com'), isFalse);
     expect(CtNoDpi.isTarget('cloud.carparts36.online'), isFalse);
     expect(CtNoDpi.isTarget('api.github.com'), isFalse);
+    expect(CtNoDpi.isTarget('www.youtubekids.com'), isTrue);
   });
+
+  test('стратегии: номера уникальны, «выключен» первый, у каждой — либо своя нарезка, либо ByeDPI', () {
+    final ids = ctDpiStrategies.map((s) => s.id).toList();
+    expect(ids.toSet().length, ids.length);
+    expect(ids.first, 0);
+    for (final s in ctDpiStrategies.skip(1)) {
+      expect((s.own != null) != (s.byedpi != null), isTrue, reason: s.title);
+    }
+    expect(ctDpiStrategy(999).id, 0);
+  });
+
+  test('ответ DoH (JSON): только IPv4 из записей A, наименьший TTL', () {
+    final r = ctParseDohJson('{"Status":0,"Answer":['
+        '{"name":"www.youtube.com.","type":5,"TTL":300,"data":"youtube-ui.l.google.com."},'
+        '{"name":"youtube-ui.l.google.com.","type":1,"TTL":120,"data":"142.250.74.110"},'
+        '{"name":"youtube-ui.l.google.com.","type":1,"TTL":90,"data":"142.250.74.142"}]}');
+    expect(r.$1, ['142.250.74.110', '142.250.74.142']);
+    expect(r.$2, 90);
+    expect(ctParseDohJson('{"Status":3}').$1, isEmpty);
+  });
+
+  test('SOCKS5: рукопожатие, адрес-IP и домен, затем байты как есть', () async {
+    for (final host in ['127.0.0.1', 'example.test']) {
+      final srv = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final req = Completer<List<int>>();
+      srv.listen((s) {
+        final b = BytesBuilder();
+        var stage = 0;
+        s.listen((d) {
+          b.add(d);
+          final x = b.toBytes();
+          if (stage == 0 && x.length >= 3) {
+            s.add([5, 0]);
+            stage = 1;
+            b.clear();
+            b.add(x.sublist(3));
+          }
+          final y = b.toBytes();
+          if (stage == 1 && y.length >= 7) {
+            final need = y[3] == 1 ? 10 : (y[3] == 3 ? 7 + y[4] : 22);
+            if (y.length >= need) {
+              req.complete(y.sublist(0, need));
+              s.add([5, 0, 0, 1, 127, 0, 0, 1, 0, 80, ...ascii.encode('hi')]);
+              stage = 2;
+            }
+          }
+        });
+      });
+      final c = await ctSocks5ConnectForTest(srv.port, host, 443);
+      final first = await c.first.timeout(const Duration(seconds: 3));
+      expect(ascii.decode(first), 'hi');
+      final r = await req.future;
+      expect(r.sublist(0, 3), [5, 1, 0]);
+      expect(r.sublist(r.length - 2), [1, 187]);
+      if (host == '127.0.0.1') {
+        expect(r[3], 1);
+        expect(r.sublist(4, 8), [127, 0, 0, 1]);
+      } else {
+        expect(r[3], 3);
+        expect(ascii.decode(r.sublist(5, 5 + r[4])), host);
+      }
+      await srv.close();
+    }
+  });
+
+  final ciadpi = Platform.environment['CT_CIADPI'];
+  for (final id in [15, 16]) {
+    test('ByeDPI, стратегия $id: соединение проходит, данные доходят целиком', () async {
+      CtNoDpi.testCiadpi = ciadpi;
+      final srv = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final got = BytesBuilder();
+      final done = Completer<void>();
+      srv.listen((s) {
+        s.setOption(SocketOption.tcpNoDelay, true);
+        s.listen((d) {
+          got.add(d);
+          final x = got.toBytes();
+          if (x.length >= 4 && ascii.decode(x.sublist(x.length - 4), allowInvalid: true) == 'ping' &&
+              !done.isCompleted) {
+            s.add(ascii.encode('pong'));
+            s.close();
+            done.complete();
+          }
+        });
+      });
+      final proxy = CtDpiProxy(fixed: id, allTargets: true);
+      await proxy.start();
+      final c = await Socket.connect('127.0.0.1', proxy.port!);
+      final reply = BytesBuilder();
+      final closed = Completer<void>();
+      c.listen(reply.add, onDone: closed.complete);
+      c.add(ascii.encode('CONNECT 127.0.0.1:${srv.port} HTTP/1.1\r\n\r\n'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      c.add(hello);
+      await c.flush();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      c.add(ascii.encode('ping'));
+      await c.flush();
+      await done.future.timeout(const Duration(seconds: 10));
+      await closed.future.timeout(const Duration(seconds: 10));
+      c.destroy();
+      await proxy.stop();
+      await srv.close();
+      expect(ascii.decode(reply.toBytes()), startsWith('HTTP/1.1 200'));
+      expect(ascii.decode(reply.toBytes()), endsWith('pong'));
+      final x = got.toBytes();
+      final recs = splitRecords(Uint8List.sublistView(x, 0, x.length - 4));
+      expect(joinBodies(recs), Uint8List.sublistView(hello, 5));
+      expect(recs.length, greaterThan(1), reason: 'ByeDPI должен был разрезать ClientHello на записи');
+    }, skip: ciadpi == null ? 'нет CT_CIADPI (ByeDPI собирается в CI)' : false);
+  }
 
   for (final m in [1, 2, 3]) {
     test('прокси, вариант $m: CONNECT, ClientHello режется, дальше байты как есть', () async {

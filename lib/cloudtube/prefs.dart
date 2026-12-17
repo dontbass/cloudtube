@@ -100,8 +100,13 @@ abstract final class CtPrefs {
   /// ТВ: переключать частоту экрана под видео (50 Гц для эфирных каналов и т. п.).
   static final afr = _bool('ct-afr', true);
 
-  /// Обход замедления YouTube: 0 — выключен, 1–3 — варианты (см. nodpi.dart).
-  static final noDpi = _int('ct-nodpi', 0, min: 0, max: 3);
+  /// Обход замедления YouTube — номер стратегии (см. ctDpiStrategies в nodpi.dart), 0 — выключен.
+  /// Отдельно для Wi-Fi/проводной сети и для мобильной: у них разные фильтры.
+  static final noDpi = _int('ct-nodpi', 0, min: 0, max: 99);
+  static final noDpiMobile = _int('ct-nodpi-mobile', 0, min: 0, max: 99);
+
+  /// Адреса YouTube — через зашифрованный DNS (DoH), а не у провайдера.
+  static final noDpiDoh = _bool('ct-nodpi-doh', true);
 
   /// Компактный вид для невысоких экранов: auto / on / off.
   static final compactMode = _string('ct-compact');

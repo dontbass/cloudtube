@@ -105,7 +105,7 @@ abstract final class CtPrefs {
   static final noDpi = _int('ct-nodpi', 0, min: 0, max: 99);
   static final noDpiMobile = _int('ct-nodpi-mobile', 0, min: 0, max: 99);
 
-  /// Адреса YouTube — через зашифрованный DNS (DoH), а не у провайдера.
+  /// Запасной зашифрованный DNS (DoH): если провайдер не отдал адреса YouTube или подменил их.
   static final noDpiDoh = _bool('ct-nodpi-doh', true);
 
   /// Компактный вид для невысоких экранов: auto / on / off.

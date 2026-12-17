@@ -24,7 +24,7 @@ class CtDpiResult {
   bool get ok => pageOk && (bytes == null || bytes! > 0);
 
   String get summary {
-    if (error != null && !pageOk) return 'не работает: $error';
+    if (!pageOk) return 'не работает: ${error ?? 'нет ответа'}';
     final parts = <String>[
       pageOk ? 'youtube.com открылся' : 'youtube.com не открылся',
       imageOk ? 'картинки грузятся' : 'картинки не грузятся',
@@ -38,9 +38,13 @@ class CtDpiResult {
 /// youtube.com, грузятся ли картинки и с какой скоростью идёт видео. Лучшая стратегия
 /// запоминается для текущей сети (Wi-Fi/провод или мобильная).
 class CtDpiCheck {
-  CtDpiCheck(this.onLine);
+  CtDpiCheck(this.onLine, {this.onStatus = _noStatus});
 
   final void Function(String line) onLine;
+
+  /// Что проверяется сейчас (строка под кнопкой, чтобы было видно, что проверка идёт).
+  final void Function(String status) onStatus;
+  static void _noStatus(String _) {}
   static final _log = Logger('CtDpiCheck');
   final _lines = <String>[];
   final results = <CtDpiResult>[];
@@ -65,6 +69,7 @@ class CtDpiCheck {
     _say('Сеть: ${_netName(net)}. Сейчас: «${ctDpiStrategy(CtNoDpi.mode).title}».');
 
     // 1. DNS: провайдер и зашифрованный
+    onStatus('Проверяю DNS…');
     for (final h in ['www.youtube.com', 'redirector.googlevideo.com', 'i.ytimg.com']) {
       String sys, doh;
       try {
@@ -82,56 +87,46 @@ class CtDpiCheck {
       _say('DNS $h: провайдер — $sys; зашифрованный — $doh');
     }
 
-    // 2. ссылка на тестовое видео (через обход, если YouTube без него не отвечает)
-    String? videoUrl;
-    for (final id in [CtNoDpi.mode, if (CtNoDpi.byeDpiAvailable) 10, 3]) {
-      CtNoDpi.testMode = id;
-      try {
-        await CtNoDpi.apply();
-        final j = await CtYtFast.video(_testVideo).timeout(const Duration(seconds: 20));
-        final af = (j?['adaptiveFormats'] as List?) ?? const [];
-        final f = af.cast<Map>().where((f) => '${f['type']}'.contains('avc1') && '${f['url'] ?? ''}'.isNotEmpty);
-        videoUrl = f.isEmpty ? null : '${f.first['url']}';
-      } catch (e) {
-        _log.fine('ссылка на видео ($id): $e');
-      }
-      if (videoUrl != null) break;
-    }
-    CtNoDpi.testMode = null;
-    await CtNoDpi.apply();
-    _say(videoUrl == null
-        ? 'Ссылку на тестовое видео получить не удалось — проверяю только youtube.com и картинки.'
-        : 'Тестовое видео получено, проверяю скорость каждой стратегии (до ${_videoTime.inSeconds} с на каждую).');
-
-    // 3. стратегии по очереди
-    for (final st in ctDpiStrategies.where((s) => s.available)) {
+    // 2. каждая стратегия: открывается ли youtube.com и картинки (жёсткий предел на каждую)
+    final list = ctDpiStrategies.where((s) => s.available).toList();
+    for (final (n, st) in list.indexed) {
+      onStatus('Проверяю ${n + 1} из ${list.length}: «${st.title}»');
       final r = CtDpiResult(st);
       results.add(r);
-      final proxy = st.id == 0 ? null : CtDpiProxy(fixed: st.id, allTargets: true);
-      try {
-        await proxy?.start();
-        await _probe(r, proxy?.port, videoUrl);
-      } catch (e) {
-        r.error ??= _short(e);
-      } finally {
-        if (st.byedpi != null && !r.ok && proxy != null && proxy.byeDpi.tail.isNotEmpty) {
-          r.error = '${r.error ?? ''} [${proxy.byeDpi.tail.last}]'.trim();
-        }
-        await proxy?.stop();
-      }
+      await _withProxy(st, r, (port) => _probePage(r, port));
       _say('• ${st.title}: ${r.summary}');
     }
 
-    // 4. вывод
+    // 3. скорость видео — только у тех, что открыли youtube.com; ссылку берём через рабочую стратегию
     final working = results.where((r) => r.ok).toList();
+    String? videoUrl;
+    if (working.isNotEmpty) {
+      onStatus('Получаю тестовое видео…');
+      videoUrl = await _videoUrl(working.first.strategy.id);
+      _say(videoUrl == null
+          ? 'Ссылку на тестовое видео получить не удалось — сравниваю только по youtube.com и картинкам.'
+          : 'Сравниваю скорость видео (до ${_videoTime.inSeconds} с на стратегию).');
+      if (videoUrl != null) {
+        for (final (n, r) in working.indexed) {
+          onStatus('Скорость ${n + 1} из ${working.length}: «${r.strategy.title}»');
+          await _withProxy(r.strategy, r, (port) => _probeVideo(r, port, videoUrl!));
+          _say('• ${r.strategy.title}: ${r.summary}');
+        }
+      }
+    }
+    onStatus('');
+
+    // 4. вывод
     final off = results.firstWhere((r) => r.strategy.id == 0);
-    if (working.isEmpty) {
+    final good = results.where((r) => r.ok && (videoUrl == null || (r.bytes ?? 0) > 0)).toList();
+    if (good.isEmpty) {
       best = null;
       verdict = 'Ни одна стратегия не помогла. Похоже, YouTube в этой сети заблокирован по адресам '
-          'или работают белые списки (часто на мобильном интернете) — здесь нужен VPN или сервер-посредник.';
+          'или работают белые списки (часто на мобильном интернете) — здесь нужен VPN или сервер-посредник. '
+          'Стратегия не менялась.';
     } else {
-      working.sort((a, b) => (b.mbps ?? 0).compareTo(a.mbps ?? 0));
-      final top = working.first;
+      good.sort((a, b) => (b.mbps ?? 0).compareTo(a.mbps ?? 0));
+      final top = good.first;
       final offOk = off.ok && (videoUrl == null || (off.mbps ?? 0) >= 2 && (off.mbps ?? 0) >= (top.mbps ?? 0) * 0.7);
       best = offOk ? off.strategy : top.strategy;
       verdict = offOk
@@ -144,55 +139,103 @@ class CtDpiCheck {
     _say(verdict);
   }
 
-  Future<void> _probe(CtDpiResult r, int? port, String? videoUrl) async {
-    final client = HttpClient()
-      ..findProxy = ((_) => port == null ? 'DIRECT' : 'PROXY 127.0.0.1:$port')
-      ..connectionTimeout = const Duration(seconds: 8)
-      ..idleTimeout = const Duration(seconds: 1);
+  /// Временный прокси со стратегией (для «выключен» — без прокси), с пределом времени на всё.
+  Future<void> _withProxy(CtDpiStrategy st, CtDpiResult r, Future<void> Function(int? port) body) async {
+    final proxy = st.id == 0 ? null : CtDpiProxy(fixed: st.id, allTargets: true);
+    try {
+      await proxy?.start();
+      await body(proxy?.port).timeout(const Duration(seconds: 25));
+    } on TimeoutException {
+      r.error ??= 'нет ответа';
+    } catch (e) {
+      r.error ??= _short(e);
+    } finally {
+      if (st.byedpi != null && !r.ok && proxy != null && proxy.byeDpi.tail.isNotEmpty) {
+        r.error = '${r.error ?? ''} [${proxy.byeDpi.tail.last}]'.trim();
+      }
+      await proxy?.stop().timeout(const Duration(seconds: 3), onTimeout: () {});
+    }
+  }
+
+  HttpClient _client(int? port) => HttpClient()
+    ..findProxy = ((_) => port == null ? 'DIRECT' : 'PROXY 127.0.0.1:$port')
+    ..connectionTimeout = const Duration(seconds: 8)
+    ..idleTimeout = const Duration(seconds: 1);
+
+  /// GET с пределом на всё сразу: соединение, рукопожатие и ответ (фильтр может «молча» глотать
+  /// пакеты — без предела рукопожатие ждёт бесконечно, на этом раньше и зависала проверка).
+  static Future<(int, int)> _get(HttpClient c, String url, Duration limit) async {
+    final rq = await c.getUrl(Uri.parse(url)).timeout(limit);
+    final rs = await rq.close().timeout(limit);
+    var n = 0;
+    await rs.forEach((d) => n += d.length).timeout(limit);
+    return (rs.statusCode, n);
+  }
+
+  Future<void> _probePage(CtDpiResult r, int? port) async {
+    final c = _client(port);
     try {
       try {
-        final rq = await client.getUrl(Uri.parse('https://www.youtube.com/generate_204'));
-        final rs = await rq.close().timeout(const Duration(seconds: 10));
-        await rs.drain<void>();
-        r.pageOk = rs.statusCode == 204;
+        final (code, _) = await _get(c, 'https://www.youtube.com/generate_204', const Duration(seconds: 10));
+        r.pageOk = code == 204;
+        if (!r.pageOk) r.error = 'HTTP $code';
       } catch (e) {
         r.error = _short(e);
         return;
       }
       try {
-        final rq = await client.getUrl(Uri.parse('https://i.ytimg.com/vi/$_testVideo/hqdefault.jpg'));
-        final rs = await rq.close().timeout(const Duration(seconds: 10));
-        var n = 0;
-        await rs.forEach((c) => n += c.length).timeout(const Duration(seconds: 10));
-        r.imageOk = rs.statusCode == 200 && n > 1000;
+        final (code, n) = await _get(c, 'https://i.ytimg.com/vi/$_testVideo/hqdefault.jpg', const Duration(seconds: 8));
+        r.imageOk = code == 200 && n > 1000;
       } catch (_) {}
-      if (videoUrl == null) return;
-      final sw = Stopwatch()..start();
-      var n = 0;
-      try {
-        final rq = await client.getUrl(Uri.parse(videoUrl));
-        rq.headers.set('range', 'bytes=0-${_maxBytes - 1}');
-        ctDirectStreamHeaders(videoUrl).forEach(rq.headers.set);
-        final rs = await rq.close().timeout(_videoTime);
-        if (rs.statusCode != 200 && rs.statusCode != 206) throw HttpException('HTTP ${rs.statusCode}');
-        final done = Completer<void>();
-        final sub = rs.listen((c) {
-          n += c.length;
-          if (n >= _maxBytes && !done.isCompleted) done.complete();
-        }, onDone: () => done.isCompleted ? null : done.complete(), onError: (Object e) {
-          if (!done.isCompleted) done.completeError(e);
-        });
-        final left = _videoTime - sw.elapsed;
-        await done.future.timeout(left.isNegative ? Duration.zero : left, onTimeout: () {});
-        await sub.cancel();
-      } catch (e) {
-        if (n == 0) r.error = _short(e);
-      }
-      r.bytes = n;
-      r.took = sw.elapsed;
     } finally {
-      client.close(force: true);
+      c.close(force: true);
     }
+  }
+
+  Future<String?> _videoUrl(int strategy) async {
+    CtNoDpi.testMode = strategy;
+    try {
+      await CtNoDpi.apply();
+      final j = await CtYtFast.video(_testVideo).timeout(const Duration(seconds: 20));
+      final af = (j?['adaptiveFormats'] as List?) ?? const [];
+      final f = af.cast<Map>().where((f) => '${f['type']}'.contains('avc1') && '${f['url'] ?? ''}'.isNotEmpty);
+      return f.isEmpty ? null : '${f.first['url']}';
+    } catch (e) {
+      _log.fine('ссылка на видео: $e');
+      return null;
+    } finally {
+      CtNoDpi.testMode = null;
+      await CtNoDpi.apply();
+    }
+  }
+
+  Future<void> _probeVideo(CtDpiResult r, int? port, String videoUrl) async {
+    final c = _client(port);
+    final sw = Stopwatch()..start();
+    var n = 0;
+    try {
+      final rq = await c.getUrl(Uri.parse(videoUrl)).timeout(_videoTime);
+      rq.headers.set('range', 'bytes=0-${_maxBytes - 1}');
+      ctDirectStreamHeaders(videoUrl).forEach(rq.headers.set);
+      final rs = await rq.close().timeout(_videoTime);
+      if (rs.statusCode != 200 && rs.statusCode != 206) throw HttpException('HTTP ${rs.statusCode}');
+      final done = Completer<void>();
+      final sub = rs.listen((d) {
+        n += d.length;
+        if (n >= _maxBytes && !done.isCompleted) done.complete();
+      }, onDone: () => done.isCompleted ? null : done.complete(), onError: (Object e) {
+        if (!done.isCompleted) done.completeError(e);
+      });
+      final left = _videoTime - sw.elapsed;
+      await done.future.timeout(left.isNegative ? Duration.zero : left, onTimeout: () {});
+      await sub.cancel();
+    } catch (e) {
+      if (n == 0) r.error = 'видео: ${_short(e)}';
+    } finally {
+      c.close(force: true);
+    }
+    r.bytes = n;
+    r.took = sw.elapsed;
   }
 
   static String _netName(String t) => switch (t) {

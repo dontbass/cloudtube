@@ -103,6 +103,15 @@ void main() {
     expect(ctDpiStrategy(999).id, 0);
   });
 
+  test('адреса-«заглушки» провайдера отбрасываются, настоящие — нет', () {
+    for (final ip in ['0.0.0.0', '127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '100.64.0.1']) {
+      expect(ctBogusIp(InternetAddress(ip)), isTrue, reason: ip);
+    }
+    for (final ip in ['142.251.155.4', '74.125.205.198', '172.32.0.1', '8.8.8.8']) {
+      expect(ctBogusIp(InternetAddress(ip)), isFalse, reason: ip);
+    }
+  });
+
   test('ответ DoH (JSON): только IPv4 из записей A, наименьший TTL', () {
     final r = ctParseDohJson('{"Status":0,"Answer":['
         '{"name":"www.youtube.com.","type":5,"TTL":300,"data":"youtube-ui.l.google.com."},'

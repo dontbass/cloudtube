@@ -158,7 +158,9 @@ void main() {
   });
 
   final ciadpi = Platform.environment['CT_CIADPI'];
-  for (final id in [15, 16]) {
+  // 15 (OOB) на петле не проверить: «срочный» байт Linux отдаёт серверу как есть; 11–14 — подделки с TTL,
+  // на петле они доходят до сервера. Проверяем нарезку и Fast Open.
+  for (final id in [16, 17]) {
     test('ByeDPI, стратегия $id: соединение проходит, данные доходят целиком', () async {
       CtNoDpi.testCiadpi = ciadpi;
       final srv = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);

@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   CtNoDpi.testCiadpi = Platform.environment['CT_CIADPI'];
-  CtNoDpi.testDoh = true;
+  CtNoDpi.testDoh = true; // запасной: на раннере DNS работает, адреса — от него
   ctDirectActive = true;
   CtYtFast.wantAdaptive = true;
   late String url;

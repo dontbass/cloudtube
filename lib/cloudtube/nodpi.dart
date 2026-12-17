@@ -279,8 +279,13 @@ class CtDpiProxy {
       if (ips.isNotEmpty) target = ips.first;
     }
     if (st?.byedpi != null) {
-      final bp = await byeDpi.ensure(st!.byedpi!);
-      return ctSocks5Connect(bp, target is InternetAddress ? target.address : host, port);
+      try {
+        final bp = await byeDpi.ensure(st!.byedpi!);
+        return await ctSocks5Connect(bp, target is InternetAddress ? target.address : host, port);
+      } on ProcessException catch (e) {
+        // движок не запустился — YouTube не должен пропасть совсем: идём без обхода
+        _log.warning('ByeDPI недоступен, соединение без обхода: ${e.message}');
+      }
     }
     final s = await Socket.connect(target, port, timeout: const Duration(seconds: 10));
     s.setOption(SocketOption.tcpNoDelay, true);
@@ -478,11 +483,14 @@ abstract final class CtDoh {
     'https://9.9.9.9:5053/dns-query?name=%s&type=A',
   ];
   static final _cache = <String, (List<InternetAddress>, DateTime)>{};
+  static DateTime _downUntil = DateTime.fromMillisecondsSinceEpoch(0);
 
   static Future<List<InternetAddress>> resolve(String host, {Duration timeout = const Duration(seconds: 4)}) async {
     final h = host.toLowerCase();
     final c = _cache[h];
     if (c != null && c.$2.isAfter(DateTime.now())) return c.$1;
+    // все DoH-серверы недавно не ответили (их тоже могут закрыть) — минуту не ждём их зря
+    if (_downUntil.isAfter(DateTime.now())) throw const SocketException('DoH недоступен');
     final done = Completer<List<InternetAddress>>();
     var failed = 0;
     final errors = <String>[];
@@ -494,6 +502,7 @@ abstract final class CtDoh {
       }).catchError((Object err) {
         errors.add('$err');
         if (++failed == endpoints.length && !done.isCompleted) {
+          _downUntil = DateTime.now().add(const Duration(minutes: 1));
           done.completeError(SocketException('DoH: $h не найден (${errors.join('; ')})'));
         }
       }));

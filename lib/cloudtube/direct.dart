@@ -8,6 +8,7 @@ import 'package:logging/logging.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' as yt;
 
 import 'yt_account.dart';
+import 'yt_js.dart';
 import 'yt_comments.dart';
 import 'trace.dart';
 import 'yt_fast.dart';
@@ -265,16 +266,28 @@ class _CtDirect {
     final iosFut = _manifestFor(id, yt.YoutubeApiClient.ios);
     final vrFut = _manifestFor(id, yt.YoutubeApiClient.androidVr);
     final anFut = _manifestFor(id, yt.YoutubeApiClient.androidSdkless);
-    final v = await vFut;
-    final j = _brief(v);
-    j['likeCount'] = v.engagement.likeCount ?? 0;
-    j['keywords'] = v.keywords.toList();
-    j['descriptionHtml'] = const HtmlEscape().convert(v.description).replaceAll('\n', '<br>');
+    yt.Video? v;
+    try {
+      v = await vFut;
+    } catch (e) {
+      // страница видео тоже может упереться в проверку «я не бот» — описание возьмём у ТВ-клиента со входом
+      CtTrace.mark('адаптер: страница видео не получена: ${'$e'.split('\n').first}');
+    }
+    final j = v != null ? _brief(v) : await _briefSignedIn(id);
+    if (j == null) throw Exception('YouTube не отдал данные видео $id');
+    j['likeCount'] = v?.engagement.likeCount ?? 0;
+    j['keywords'] = v?.keywords.toList() ?? const <String>[];
+    j['descriptionHtml'] = const HtmlEscape().convert('${j['description'] ?? ''}').replaceAll('\n', '<br>');
     j['allowRatings'] = true;
     j['isListed'] = true;
     // канал и рекомендации — с коротким ограничением по времени, чтобы не задерживать запуск видео
-    final chFut = _yt.channels.get(v.channelId).timeout(const Duration(seconds: 3));
-    final relFut = _yt.videos.getRelatedVideos(v).timeout(const Duration(seconds: 4));
+    final chFut = v == null
+        ? Future<yt.Channel>.error('нет страницы')
+        : _yt.channels.get(v.channelId).timeout(const Duration(seconds: 3));
+    final relFut = v == null
+        ? Future<yt.RelatedVideosList?>.value(null)
+        : _yt.videos.getRelatedVideos(v).timeout(const Duration(seconds: 4));
+    unawaited(chFut.then((_) {}, onError: (_) {}));
 
     var ios = await iosFut;
     var vr = await vrFut;
@@ -282,6 +295,10 @@ class _CtDirect {
     if (vr == null || vr.muxed.isEmpty) {
       final an = await anFut;
       if (an != null && an.muxed.isNotEmpty) vr = an;
+    }
+    if (ios == null && vr == null) {
+      // YouTube просит «подтвердить, что вы не бот» — со входом в аккаунт берём потоки клиентом ТВ (как SmartTube)
+      vr = await _manifestSignedIn(id);
     }
     if (ios == null && vr == null) {
       // оба быстрых клиента отказали — стандартный путь библиотеки (медленнее, со страницей просмотра)
@@ -373,6 +390,71 @@ class _CtDirect {
         'hls=${master != null} muxed=${muxed.length} adaptive=${(j['adaptiveFormats'] as List).length}');
     _videoCache[id] = j;
     return j;
+  }
+
+  /// Название, канал и длительность от ТВ-клиента со входом — если страница видео недоступна.
+  Future<Map<String, dynamic>?> _briefSignedIn(String id) async {
+    final refresh = _refresh ?? ctYtRefreshToken;
+    if (refresh == null || refresh.isEmpty) return null;
+    try {
+      final r = await CtYtAccount.innertube(refresh, 'player', {'videoId': id, 'contentCheckOk': true, 'racyCheckOk': true});
+      final d = (r['videoDetails'] as Map?) ?? const {};
+      if (d['videoId'] == null) return null;
+      final ch = '${d['channelId'] ?? ''}';
+      return {
+        'type': 'video',
+        'videoId': id,
+        'title': '${d['title'] ?? ''}',
+        'author': '${d['author'] ?? ''}',
+        'authorId': ch,
+        'authorUrl': '/channel/$ch',
+        'lengthSeconds': int.tryParse('${d['lengthSeconds'] ?? 0}') ?? 0,
+        'viewCount': int.tryParse('${d['viewCount'] ?? 0}') ?? 0,
+        'published': 0,
+        'publishedText': '',
+        'liveNow': d['isLive'] == true,
+        'videoThumbnails': _thumbs(id),
+        'description': '${d['shortDescription'] ?? ''}',
+      };
+    } catch (e) {
+      CtTrace.mark('адаптер: данные видео от ТВ-клиента не получены: $e');
+      return null;
+    }
+  }
+
+  yt.YoutubeExplode? _ytAuthInst;
+
+  /// Отдельный экземпляр с решателем «задачек» плеера (подпись и n) во встроенном браузере.
+  yt.YoutubeExplode get _ytAuth => _ytAuthInst ??= yt.YoutubeExplode(jsSolver: CtWebViewEjsSolver());
+
+  /// Потоки от имени аккаунта: клиент YouTube для ТВ (TVHTML5) с токеном входа «кодом» —
+  /// так делает SmartTube. YouTube не требует от такого запроса проверки «я не бот».
+  /// null — не вошли в аккаунт, не Android или YouTube всё равно отказал.
+  Future<yt.StreamManifest?> _manifestSignedIn(String id) async {
+    final refresh = _refresh ?? ctYtRefreshToken;
+    if (refresh == null || refresh.isEmpty) {
+      CtTrace.mark('адаптер: вход в аккаунт YouTube не выполнен — путь «как SmartTube» недоступен');
+      return null;
+    }
+    if (!Platform.isAndroid) return null;
+    try {
+      final access = await CtYtAccount.accessToken(refresh);
+      final tv = yt.YoutubeApiClient.tv;
+      final p = jsonDecode(jsonEncode(tv.payload)) as Map<String, dynamic>;
+      final cl = (p['context'] as Map)['client'] as Map;
+      cl['clientVersion'] = CtYtAccount.tvClientVersion;
+      cl['userAgent'] = CtYtAccount.tvUserAgent;
+      final c = yt.YoutubeApiClient(p, tv.apiUrl,
+          headers: {...tv.headers, 'Authorization': 'Bearer $access', 'User-Agent': CtYtAccount.tvUserAgent});
+      CtTrace.mark('адаптер: клиент ТВ со входом в аккаунт (как SmartTube)');
+      final m = await _ytAuth.videos.streams.getManifest(id, ytClients: [c]).timeout(const Duration(seconds: 40));
+      CtTrace.mark('адаптер: ТВ со входом — со звуком ${m.muxed.length}, видео ${m.videoOnly.length}, звук ${m.audioOnly.length}');
+      return m;
+    } catch (e) {
+      CtTrace.mark('адаптер: ТВ со входом не дал потоков: $e');
+      _log.warning('signed-in tv $id: $e');
+      return null;
+    }
   }
 
   /// Манифест одного клиента без загрузки страницы просмотра; null — если клиент не дал потоков.

@@ -1,4 +1,5 @@
 import 'package:cloudtube/cloudtube/clock.dart';
+import 'package:cloudtube/cloudtube/tv_pins.dart';
 import 'package:cloudtube/cloudtube/theme.dart';
 import '../../../../cloudtube/updater.dart';
 import 'package:auto_route/auto_route.dart';
@@ -201,7 +202,8 @@ class TvHomeScreen extends StatelessWidget {
                                 }
                                 return KeyEventResult.ignored;
                               },
-                              child: Column(
+                              // меню прокручивается, если закреплено много и экран невысокий
+                              child: SingleChildScrollView(child: Column(
                               mainAxisAlignment: MainAxisAlignment.start,
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -277,6 +279,40 @@ class TvHomeScreen extends StatelessWidget {
                                           ),
                                         )
                                         .toList()),
+                                // закреплённые каналы и плейлисты (кнопка «Закрепить в меню» на их экранах)
+                                ValueListenableBuilder<List<CtTvPin>>(
+                                  valueListenable: CtTvPins.list,
+                                  builder: (context, pins, _) => pins.isEmpty
+                                      ? const SizedBox.shrink()
+                                      : Column(mainAxisSize: MainAxisSize.min, children: [
+                                          if (homeState)
+                                            Divider(height: 14, indent: 10, endIndent: 10, color: colors.outlineVariant),
+                                          for (final p in pins)
+                                            Padding(
+                                              padding: const EdgeInsets.only(bottom: 4.0),
+                                              child: TvButton(
+                                                onFocusChanged: homeCubit.menuItemFocusChanged,
+                                                onPressed: (context) => CtTvPins.open(context, p),
+                                                unfocusedColor: colors.secondaryContainer.withValues(alpha: 0.0),
+                                                child: Padding(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                                  child: Row(children: [
+                                                    Padding(
+                                                      padding: const EdgeInsets.only(right: 8.0),
+                                                      child: Icon(p.isChannel
+                                                          ? Icons.account_circle_outlined
+                                                          : Icons.playlist_play_rounded),
+                                                    ),
+                                                    if (homeState)
+                                                      Flexible(child: MenuItemText(p.name)),
+                                                  ]),
+                                                ),
+                                              ),
+                                            ),
+                                          if (homeState)
+                                            Divider(height: 14, indent: 10, endIndent: 10, color: colors.outlineVariant),
+                                        ]),
+                                ),
                                 TvButton(
                                   onFocusChanged:
                                       homeCubit.menuItemFocusChanged,
@@ -318,7 +354,7 @@ class TvHomeScreen extends StatelessWidget {
                                     ),
                                   ),
                                 )
-                              ]))))),
+                              ])))))),
                     ),
                     ),
                     // часы в правом верхнем углу (как в SmartTube)

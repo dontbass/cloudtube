@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/tv_pins.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:cloudtube/playlists/states/playlist.dart';
 import 'package:cloudtube/router.dart';
@@ -110,6 +111,11 @@ class _TvPlaylistSide extends StatelessWidget {
             icon: const Icon(Icons.shuffle_rounded, size: 26),
             label: 'Перемешать',
             onPressed: (ctx) => _tvPlay(ctx, shuffle: true)),
+      ],
+      // свои плейлисты — по ссылке на сервере, закреплять имеет смысл только публичные
+      if (pl.playlistId.isNotEmpty && !context.read<PlaylistCubit>().userPlaylist) ...[
+        const SizedBox(height: 12),
+        CtTvPinChip(pin: CtTvPin('p', pl.playlistId, pl.title)),
       ],
     ]);
   }

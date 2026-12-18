@@ -459,6 +459,17 @@ class TvPlayerControls extends StatelessWidget {
                                                           color: seek != null ? accent : Colors.white,
                                                           borderRadius: BorderRadius.circular(6)),
                                                     ),
+                                                    // фрагменты SponsorBlock — зелёные отметки на полосе (как в SmartTube)
+                                                    if (total > 0)
+                                                      for (final sg in player.state.sponsorSegments)
+                                                        Positioned(
+                                                          left: (c.maxWidth * sg.first / total).clamp(0.0, c.maxWidth),
+                                                          child: Container(
+                                                              width: (c.maxWidth * (sg.last - sg.first) / total)
+                                                                  .clamp(2.0, c.maxWidth),
+                                                              height: h,
+                                                              color: const Color(0xFF00D400).withValues(alpha: 0.85)),
+                                                        ),
                                                     // границы глав — тёмные риски поперёк полосы
                                                     if (total > 0)
                                                       for (final ch in ctChapters.value.skip(1))

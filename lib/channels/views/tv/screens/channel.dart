@@ -2,6 +2,7 @@ import 'package:auto_route/annotations.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloudtube/channels/states/channel.dart';
 import 'package:cloudtube/globals.dart';
+import 'package:cloudtube/cloudtube/tv_pins.dart';
 import 'package:cloudtube/subscription_management/view/tv/tv_subscribe_button.dart';
 import 'package:cloudtube/utils/models/image_object.dart';
 import 'package:cloudtube/utils/models/paginated_list.dart';
@@ -129,10 +130,15 @@ class _TvChannelBodyState extends State<_TvChannelBody> {
                 ]),
               ),
             ]),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TvSubscribeButton(autoFocus: true, channelId: id, subCount: '', onFocusChanged: _toTop),
-            ),
+            Row(children: [
+              TvSubscribeButton(autoFocus: true, channelId: id, subCount: '', onFocusChanged: _toTop),
+              const SizedBox(width: 16),
+              Focus(
+                  skipTraversal: true,
+                  canRequestFocus: false,
+                  onFocusChange: (f) => f ? _toTop(true) : null,
+                  child: CtTvPinChip(pin: CtTvPin('c', id, ch.author))),
+            ]),
             if (ch.description.trim().isNotEmpty)
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1100),

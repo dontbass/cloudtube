@@ -1,4 +1,5 @@
 import 'package:auto_route/annotations.dart';
+import 'package:cloudtube/cloudtube/pause_dim.dart';
 import 'package:cloudtube/videos/models/video.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -36,6 +37,8 @@ class TvPlayerScreen extends StatelessWidget {
                     playNow: true,
                     disableControls: true,
                   ),
+                // долгая пауза — затемнение и часы, потом телевизор может уснуть
+                if (state.hasVideo) Positioned.fill(child: CtPauseDim(playing: state.isPlaying)),
               ],
             ),
           ),

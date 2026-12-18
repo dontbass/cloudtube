@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/backup.dart';
 import 'package:cloudtube/cloudtube/nodpi.dart';
 import 'package:cloudtube/cloudtube/tv_scale.dart';
 import 'package:cloudtube/videos/models/video.dart';
@@ -157,6 +158,8 @@ Future<void> main(List<String> args) async {
   await ctSponsorDefaults();
   WidgetsBinding.instance.addPostFrameCallback((_) => CtPerf.firstFrame());
   // уборка разросшихся записей базы — после запуска, чтобы не задерживать его
+  // автоматическая резервная копия, если подошёл срок — после запуска, не задерживая его
+  Future.delayed(const Duration(seconds: 30), CtBackup.autoIfDue);
   // копия настроек для фоновой проверки уведомлений и её журнал — после запуска, не задерживая его
   Future.delayed(const Duration(seconds: 8), () async {
     try {

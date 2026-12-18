@@ -171,14 +171,40 @@ class CtAudio {
           if ('${f['mimeType']}'.startsWith('audio/')) formatTrackId(f) ?? ''
       }.length;
 
-  /// Оставить звуковые форматы только выбранной дорожки (если дорожек несколько).
+  /// Оставить звуковые форматы только выбранной дорожки (если дорожек несколько),
+  /// и из них — со сжатым диапазоном (DRC) или без, по настройке «Стабильная громкость».
   static List<Map> filterFormats(String videoId, List<Map> audios) {
     final t = fromFormats(videoId, audios);
-    if (t.length < 2) return audios;
+    if (t.length < 2) return preferDrc(audios);
     final p = pick(videoId, t);
-    if (p == null) return audios;
+    if (p == null) return preferDrc(audios);
     final kept = audios.where((f) => formatTrackId(f) == p.id).toList();
-    return kept.isEmpty ? audios : kept;
+    return preferDrc(kept.isEmpty ? audios : kept);
+  }
+
+  /// Звук со сжатым динамическим диапазоном (DRC, «стабильная громкость» YouTube).
+  static bool isDrc(Map f) => f['isDrc'] == true || _xtags(f).contains('drc=1');
+
+  /// Для тестов: значение настройки «Стабильная громкость» вместо базы.
+  static bool? testStableVolume;
+
+  static bool get stableVolume {
+    if (testStableVolume != null) return testStableVolume!;
+    try {
+      return CtPrefs.stableVolume.value;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Стабильная громкость включена — только DRC-форматы (если они есть у ролика);
+  /// выключена — без них (YouTube по умолчанию отдаёт обычный звук).
+  static List<Map> preferDrc(List<Map> audios) {
+    final drc = audios.where(isDrc).toList();
+    if (drc.isEmpty) return audios;
+    if (stableVolume) return drc;
+    final plain = audios.where((f) => !isDrc(f)).toList();
+    return plain.isEmpty ? audios : plain;
   }
 
   // ---------- HLS ----------

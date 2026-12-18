@@ -126,7 +126,8 @@ class CtDpiCheck {
     // 4. вывод
     final off = results.firstWhere((r) => r.strategy.id == 0);
     final good = results.where((r) => r.ok && (videoUrl == null || (r.bytes ?? 0) > 0)).toList();
-    final pageOnly = results.where((r) => r.ok && r.strategy.id != 0).toList();
+    // открывали сайт (видео могло не пойти): r.ok после проверки видео — уже «сайт и видео»
+    final pageOnly = results.where((r) => r.pageOk && r.strategy.id != 0).toList();
     if (videoUrl != null) {
       _say('Видеосерверы: ${CtVideoNodes.liveCount} адресов отвечали, ${CtVideoNodes.deadCount} не отвечали.');
     }

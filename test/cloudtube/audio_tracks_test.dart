@@ -55,4 +55,19 @@ void main() {
     expect(const CtAudioTrack('en.4', 'English - original', 'en', original: true).label, 'English — оригинал');
     expect(const CtAudioTrack('es.3', 'Español (dubbed-auto)', 'es', autoDub: true).label, 'Español (автодубляж)');
   });
+
+  test('стабильная громкость: DRC-звук по настройке, иначе обычный', () {
+    final plain = {'mimeType': 'audio/mp4', 'itag': '140', 'url': 'https://g/?xtags=lang%3Den'};
+    final drc = {'mimeType': 'audio/mp4', 'itag': '140', 'isDrc': true, 'url': 'https://g/?xtags=drc%3D1'};
+    final drcByUrl = {'mimeType': 'audio/webm', 'itag': '251', 'url': 'https://g/?xtags=drc%3D1%3Alang%3Den'};
+    expect(CtAudio.isDrc(drc), isTrue);
+    expect(CtAudio.isDrc(drcByUrl), isTrue);
+    expect(CtAudio.isDrc(plain), isFalse);
+    CtAudio.testStableVolume = false;
+    expect(CtAudio.preferDrc([plain, drc]), [plain]);
+    CtAudio.testStableVolume = true;
+    expect(CtAudio.preferDrc([plain, drc]), [drc]);
+    expect(CtAudio.preferDrc([plain]), [plain]); // у ролика нет DRC — обычный звук
+    CtAudio.testStableVolume = null;
+  });
 }

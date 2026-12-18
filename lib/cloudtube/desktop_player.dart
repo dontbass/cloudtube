@@ -432,7 +432,9 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
   AdaptiveFormat? _pickAudio(Video v) {
     var audio = (v.adaptiveFormats ?? const <AdaptiveFormat>[]).where((f) => f.type.startsWith('audio/')).toList()
       ..sort((a, b) => (int.tryParse(b.bitrate ?? '') ?? 0).compareTo(int.tryParse(a.bitrate ?? '') ?? 0));
-    final raw = [for (final f in audio) <String, Object?>{'mimeType': f.type, 'audioTrack': f.audioTrack, 'f': f}];
+    final raw = [
+      for (final f in audio) <String, Object?>{'mimeType': f.type, 'audioTrack': f.audioTrack, 'url': f.url, 'f': f}
+    ];
     final kept = CtAudio.filterFormats(v.videoId, raw).map((m) => m['f']).toSet();
     if (kept.isNotEmpty) audio = audio.where(kept.contains).toList();
     final m4a = audio.where((f) => f.type.contains('mp4')).toList();

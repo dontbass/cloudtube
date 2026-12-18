@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/backup_page.dart';
 import 'package:cloudtube/cloudtube/nodpi_settings.dart';
 import 'package:cloudtube/cloudtube/mode_switch.dart';
 import 'package:cloudtube/cloudtube/direct.dart';
@@ -53,6 +54,12 @@ class SettingsScreen extends StatelessWidget {
               await ctToggleMode(ctx, toDirect: !ctDirectActive);
               if (ctx.mounted) (ctx as Element).markNeedsBuild();
             },
+          ),
+          CtCard(
+            icon: Icons.settings_backup_restore,
+            title: 'Резервная копия',
+            subtitle: 'Сохранить, перенести, восстановить',
+            onTap: () => Navigator.of(ctx).push(MaterialPageRoute<void>(builder: (_) => const CtBackupPage())),
           ),
           CtCard(
             icon: Icons.vpn_lock_outlined,

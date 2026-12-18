@@ -69,10 +69,9 @@ dependencies:
     sdk: flutter
   flutter_localizations: 
     sdk: flutter
+  # свой экземпляр river_player (тот же коммит 55f1f37) + прямой вывод видео в SurfaceView для ТВ
   river_player:
-    git: 
-      url: https://github.com/lamarios/river_player.git
-      ref: master
+    path: third_party/river_player
   simple_pip_mode: 1.1.0
 #    git:
 #      url: https://github.com/song011794/simple_pip_mode_flutter.git

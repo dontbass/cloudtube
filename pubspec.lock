@@ -1179,11 +1179,9 @@ packages:
   river_player:
     dependency: "direct main"
     description:
-      path: "."
-      ref: master
-      resolved-ref: "55f1f374adbeeab7aefba5684dc2b014cbc87a63"
-      url: "https://github.com/lamarios/river_player.git"
-    source: git
+      path: "third_party/river_player"
+      relative: true
+    source: path
     version: "0.1.4"
   rxdart:
     dependency: transitive

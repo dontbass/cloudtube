@@ -466,7 +466,7 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
       bool fillVideo = settings.state.fillFullscreen;
 
       if (videoController == null) {
-        CtTrace.mark('плеер: создаю ExoPlayer');
+        CtTrace.mark('плеер: создаю ExoPlayer, вывод: ${RiverSurface.direct ? 'SurfaceView (прямой)' : 'текстура Flutter'}');
         videoController = BetterPlayerController(
             BetterPlayerConfiguration(
                 overlay: isTv

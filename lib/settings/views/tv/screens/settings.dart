@@ -314,6 +314,19 @@ class TVSettingsScreen extends StatelessWidget {
                 ),
                 StatefulBuilder(
                   builder: (context, setLocal) => SettingsTile(
+                    title: 'Прямой вывод видео',
+                    leading: const Icon(Icons.speed_outlined),
+                    description: 'Как в SmartTube: видео сразу на экранный слой, без копирования кадров — плавнее и легче '
+                        'для бокса (Android 10+). Выключите, если вместо видео чёрный экран. Действует со следующего запуска',
+                    onSelected: (context) async {
+                      await CtPrefs.tvDirectSurface.set(!CtPrefs.tvDirectSurface.value);
+                      setLocal(() {});
+                    },
+                    trailing: Switch(onChanged: (value) {}, value: CtPrefs.tvDirectSurface.value),
+                  ),
+                ),
+                StatefulBuilder(
+                  builder: (context, setLocal) => SettingsTile(
                     title: 'Частота экрана под видео',
                     leading: const Icon(Icons.motion_photos_auto_outlined),
                     description: 'На время ролика или канала: 25/50 кадров — 50 Гц, 24 — 24 Гц, 30/60 — 60 Гц. Без рывков; после — как было',

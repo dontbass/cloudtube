@@ -1,0 +1,1 @@
+Upstream: https://github.com/lamarios/river_player @ 55f1f374adbeeab7aefba5684dc2b014cbc87a63 (Apache-2.0). CloudTube changes: direct SurfaceView output for Android TV (ctSurface).

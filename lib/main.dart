@@ -1,3 +1,6 @@
+import 'package:cloudtube/cloudtube/prefs.dart';
+import 'package:river_player/river_player.dart' show RiverSurface;
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:cloudtube/cloudtube/trace.dart';
 import 'package:cloudtube/cloudtube/backup.dart';
 import 'package:cloudtube/cloudtube/nodpi.dart';
@@ -143,6 +146,13 @@ Future<void> main(List<String> args) async {
 
   // CloudTube: уведомления и частота экрана — только Android
   isTv = await isDeviceTv();
+  // ТВ (Android 10+): видео прямо в SurfaceView — как в SmartTube, без копирования кадров в текстуру
+  if (isTv && Platform.isAndroid) {
+    try {
+      final sdk = (await DeviceInfoPlugin().androidInfo).version.sdkInt;
+      RiverSurface.direct = sdk >= 29 && CtPrefs.tvDirectSurface.value;
+    } catch (_) {}
+  }
   if (Platform.isAndroid) {
     initializeNotifications();
     // телефон: включаем 90/120 Гц. На ТВ этот запрос заставляет телевизор переключать режим

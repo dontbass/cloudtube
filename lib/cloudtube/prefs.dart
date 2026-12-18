@@ -104,6 +104,9 @@ abstract final class CtPrefs {
   /// ТВ: переключать частоту экрана под видео (50 Гц для эфирных каналов и т. п.).
   static final afr = _bool('ct-afr', true);
 
+  /// ТВ: видео прямо на экранный слой (SurfaceView, как в SmartTube) вместо текстуры Flutter.
+  static final tvDirectSurface = _bool('ct-tv-direct-surface', true);
+
   /// Стабильная громкость: звуковая дорожка YouTube со сжатым динамическим диапазоном (DRC) —
   /// тихие места громче, громкие тише. Переключателя пока нет: клиенты, через которые
   /// CloudTube берёт видео (VISIONOS, iOS), DRC-звук сейчас не отдают (проверено 18.12.2026).

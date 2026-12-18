@@ -141,13 +141,16 @@ class CtYtAccount {
       };
 
   /// Запрос к InnerTube от имени аккаунта (клиент YouTube для ТВ).
-  static Future<Map<String, dynamic>> innertube(String refresh, String endpoint, Map<String, dynamic> body) async {
+  static Future<Map<String, dynamic>> innertube(String refresh, String endpoint, Map<String, dynamic> body,
+      {String? clientVersion}) async {
     final token = await accessToken(refresh);
-    final j = await _post('https://www.youtube.com/youtubei/v1/$endpoint?prettyPrint=false', {..._ctx(), ...body},
+    final ctx = _ctx();
+    if (clientVersion != null) ((ctx['context'] as Map)['client'] as Map)['clientVersion'] = clientVersion;
+    final j = await _post('https://www.youtube.com/youtubei/v1/$endpoint?prettyPrint=false', {...ctx, ...body},
         headers: {
           'Authorization': 'Bearer $token',
           'X-Youtube-Client-Name': '7',
-          'X-Youtube-Client-Version': tvClientVersion,
+          'X-Youtube-Client-Version': clientVersion ?? tvClientVersion,
           'Referer': 'https://www.youtube.com/tv',
           'Origin': 'https://www.youtube.com',
         });

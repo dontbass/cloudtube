@@ -17,25 +17,42 @@ abstract final class CtYtTvPlayer {
 
   static String? _playerUrl;
   static int? _sts;
+  static String? _version;
   static DateTime _playerAt = DateTime(2000);
 
-  /// Адрес скрипта плеера YouTube и его signatureTimestamp (обновляются раз в 6 часов).
-  static Future<(String, int)> _player() async {
+  /// Скрипт плеера именно ТВ-приложения (tv-player-ias), его signatureTimestamp и текущая версия
+  /// клиента — со страницы youtube.com/tv (обновляются раз в 6 часов). С чужим скриптом или
+  /// устаревшей версией YouTube отвечает «Необходимо перезагрузить страницу».
+  static Future<(String, int, String?)> _player() async {
     final url = _playerUrl, sts = _sts;
     if (url != null && sts != null && DateTime.now().difference(_playerAt) < const Duration(hours: 6)) {
-      return (url, sts);
+      return (url, sts, _version);
     }
-    final api = await ctHttp.get(Uri.parse('https://www.youtube.com/iframe_api'));
-    final m = RegExp(r'player\\?/([0-9a-zA-Z_-]{6,})\\?/').firstMatch(api.body);
-    if (m == null) throw Exception('не найден адрес плеера YouTube');
-    final u = 'https://www.youtube.com/s/player/${m.group(1)}/player_ias.vflset/en_US/base.js';
+    String? u, ver;
+    try {
+      final tv = await ctHttp.get(Uri.parse('https://www.youtube.com/tv'),
+          headers: {'User-Agent': CtYtAccount.tvUserAgent, 'Accept-Language': 'ru'});
+      ver = RegExp(r'"INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)"').firstMatch(tv.body)?.group(1);
+      final p = RegExp(r'(/s/player/[0-9a-zA-Z_-]+/[^"\s]*?tv-player[^"\s]*?\.js)').firstMatch(tv.body.replaceAll(r'\/', '/'));
+      if (p != null) u = 'https://www.youtube.com${p.group(1)}';
+    } catch (e) {
+      CtTrace.mark('адаптер: страница youtube.com/tv не получена: $e');
+    }
+    if (u == null) {
+      final api = await ctHttp.get(Uri.parse('https://www.youtube.com/iframe_api'));
+      final m = RegExp(r'player\\?/([0-9a-zA-Z_-]{6,})\\?/').firstMatch(api.body);
+      if (m == null) throw Exception('не найден адрес плеера YouTube');
+      u = 'https://www.youtube.com/s/player/${m.group(1)}/tv-player-ias.vflset/tv-player-ias.js';
+    }
     final js = await ctHttp.get(Uri.parse(u));
     final s = RegExp(r'(?:signatureTimestamp|sts)\s*:\s*(\d{5})').firstMatch(js.body);
-    if (s == null) throw Exception('не найден signatureTimestamp');
+    if (s == null) throw Exception('не найден signatureTimestamp в $u');
     _playerUrl = u;
     _sts = int.parse(s.group(1)!);
+    _version = ver;
     _playerAt = DateTime.now();
-    return (u, _sts!);
+    CtTrace.mark('адаптер: плеер ТВ ${u.split('/s/player/').last}, sts ${_sts}, версия ${ver ?? 'по умолчанию'}');
+    return (u, _sts!, ver);
   }
 
   /// Ответ «player» с готовыми (расшифрованными) ссылками или null.
@@ -47,7 +64,7 @@ abstract final class CtYtTvPlayer {
     }
     try {
       CtTrace.mark('адаптер: клиент ТВ со входом в аккаунт (как SmartTube)');
-      final (playerUrl, sts) = await _player();
+      final (playerUrl, sts, ver) = await _player();
       final r = await CtYtAccount.innertube(refresh, 'player', {
         'videoId': id,
         'contentCheckOk': true,
@@ -55,7 +72,7 @@ abstract final class CtYtTvPlayer {
         'playbackContext': {
           'contentPlaybackContext': {'html5Preference': 'HTML5_PREF_WANTS', 'signatureTimestamp': sts}
         },
-      });
+      }, clientVersion: ver);
       final ps = r['playabilityStatus'] as Map?;
       final st = ps?['status'];
       CtTrace.mark('адаптер: ТВ со входом — $st ${ps?['reason'] ?? ''}');

@@ -226,8 +226,18 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
   }
 
   onVideoListener(BetterPlayerEvent event) {
+    // события плеера — в журнал воспроизведения (кроме частых)
+    final et = event.betterPlayerEventType;
+    if (et != BetterPlayerEventType.progress &&
+        et != BetterPlayerEventType.bufferingUpdate &&
+        et != BetterPlayerEventType.controlsVisible &&
+        et != BetterPlayerEventType.controlsHiddenStart &&
+        et != BetterPlayerEventType.controlsHiddenEnd) {
+      CtTrace.mark('плеер: ${et.name}');
+    }
     forwardEvent(event);
     if (event.betterPlayerEventType == BetterPlayerEventType.exception) {
+      CtTrace.note('ExoPlayer: ${event.parameters?['exception'] ?? event.parameters}');
       _recover('ошибка плеера');
     }
 

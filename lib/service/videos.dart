@@ -11,7 +11,9 @@ mixin VideoApi on ServiceBase {
 
     final json = (await handleResponse(response)) as Map<String, dynamic>;
     // раскадровка (свой сервер) — кадры при перемотке на ТВ
-    CtStoryboards.remember(videoId, ctParseInvidiousStoryboards(json['storyboards']));
+    try {
+      CtStoryboards.remember(videoId, ctParseInvidiousStoryboards(json['storyboards']));
+    } catch (_) {}
     var video = Video.fromJson(json);
     video = (await DeArrow.processVideos([video]))[0];
     video = video.copyWith(

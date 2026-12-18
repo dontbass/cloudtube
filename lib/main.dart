@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/trace.dart';
 import 'package:cloudtube/cloudtube/backup.dart';
 import 'package:cloudtube/cloudtube/nodpi.dart';
 import 'package:cloudtube/cloudtube/tv_scale.dart';
@@ -64,6 +65,12 @@ Future<void> main(List<String> args) async {
   Logger.root.onRecord.listen((record) async {
     debugPrint(
         '[${record.level.name}] [${record.loggerName}] ${record.message}');
+    // предупреждения и ошибки — в журнал воспроизведения (виден на ТВ)
+    if (record.level >= Level.WARNING || record.loggerName == 'VideoPlayerCubit' || record.loggerName.contains('Player')) {
+      if (record.level >= Level.INFO) {
+        CtTrace.note('[${record.loggerName}] ${record.message}${record.error != null ? ' — ${record.error}' : ''}');
+      }
+    }
     // we don't want debug
     if (record.level == Level.INFO || record.level == Level.SEVERE) {
       await db.insertLogs(AppLog(

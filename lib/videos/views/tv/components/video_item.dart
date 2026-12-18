@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/trace.dart';
 import 'package:cloudtube/cloudtube/theme.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:cloudtube/router.dart';
@@ -41,6 +42,7 @@ class TvVideoItem extends StatelessWidget {
       onSelect!(context, e);
     } else if (!(video.isUpcoming ?? false)) {
       // как в YouTube на ТВ: выбор ролика сразу запускает просмотр
+      CtTrace.start('ТВ: открываю ${e.videoId}');
       AutoRouter.of(context).push(TvPlayerRoute(videos: [e]));
     }
   }

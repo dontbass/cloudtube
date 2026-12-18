@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/trace_page.dart';
 import 'package:cloudtube/cloudtube/backup_page.dart';
 import 'package:cloudtube/cloudtube/nodpi_settings.dart';
 import 'package:cloudtube/cloudtube/tv_link.dart';
@@ -278,6 +279,13 @@ class TVSettingsScreen extends StatelessWidget {
                               : "",
                           onSelected: openManageServers);
                     }),
+                SettingsTile(
+                  title: 'Журнал воспроизведения',
+                  leading: const Icon(Icons.receipt_long_outlined),
+                  description: 'Что происходило при открытии последних видео',
+                  onSelected: (context) =>
+                      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CtTracePage())),
+                ),
                 SettingsTile(
                   title: 'Резервная копия',
                   leading: const Icon(Icons.settings_backup_restore),

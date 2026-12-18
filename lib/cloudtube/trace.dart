@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:logging/logging.dart';
 
 final _log = Logger('CtTrace');
@@ -35,4 +37,31 @@ class CtTrace {
   static List<String> get lines => List.unmodifiable(_lines);
 
   static void clear() => _lines.clear();
+}
+
+/// Журнал по страницам для QR-кодов: самые свежие события — на первой странице.
+/// В каждом коде не больше [maxBytes] байт UTF-8 (с запасом, чтобы телефон читал код с экрана ТВ).
+List<String> ctTracePages(List<String> lines, String header, {int maxBytes = 900}) {
+  int bytes(String s) => utf8.encode(s).length;
+  final pages = <List<String>>[];
+  var cur = <String>[];
+  var size = 0;
+  for (final raw in lines.reversed) {
+    var l = raw;
+    // слишком длинная строка (адрес потока и т. п.) — обрезаем
+    while (bytes(l) > maxBytes ~/ 2) {
+      l = '${l.substring(0, (l.length * 0.8).floor())}…';
+    }
+    final b = bytes(l) + 1;
+    if (size + b > maxBytes - 120 && cur.isNotEmpty) {
+      pages.add(cur);
+      cur = <String>[];
+      size = 0;
+    }
+    cur.insert(0, l);
+    size += b;
+  }
+  if (cur.isNotEmpty) pages.add(cur);
+  final n = pages.length;
+  return [for (var i = 0; i < n; i++) '$header · стр. ${i + 1}/$n\n${pages[i].join('\n')}'];
 }

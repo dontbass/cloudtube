@@ -11,7 +11,7 @@ import io.flutter.plugin.platform.PlatformViewFactory
  * CloudTube: вывод видео прямо в SurfaceView (как в SmartTube) — кадры идут на экранный слой
  * без копирования в текстуру Flutter. Быстрее на ТВ-боксах, особенно 4K/60 к/с.
  */
-class CtSurfaceFactory(private val playerOf: (Long) -> RiverPlayer?) :
+internal class CtSurfaceFactory(private val playerOf: (Long) -> RiverPlayer?) :
     PlatformViewFactory(StandardMessageCodec.INSTANCE) {
     override fun create(context: Context, viewId: Int, args: Any?): PlatformView {
         val id = ((args as? Map<*, *>)?.get("textureId") as? Number)?.toLong() ?: -1L
@@ -19,7 +19,7 @@ class CtSurfaceFactory(private val playerOf: (Long) -> RiverPlayer?) :
     }
 }
 
-class CtSurfacePlatformView(context: Context, private val id: Long, private val playerOf: (Long) -> RiverPlayer?) :
+internal class CtSurfacePlatformView(context: Context, private val id: Long, private val playerOf: (Long) -> RiverPlayer?) :
     PlatformView {
     private val view = SurfaceView(context)
 

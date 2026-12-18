@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:river_player/river_player.dart' show RiverSurface;
 
 import 'trace.dart';
 
@@ -15,12 +18,16 @@ class CtTracePage extends StatefulWidget {
 class _CtTracePageState extends State<CtTracePage> {
   final _scroll = ScrollController();
   String _device = '';
+  String _version = '';
 
   @override
   void initState() {
     super.initState();
     const MethodChannel('cloudtube/net').invokeMethod<String>('device').then((d) {
       if (mounted && d != null) setState(() => _device = d);
+    }, onError: (_) {});
+    PackageInfo.fromPlatform().then((p) {
+      if (mounted) setState(() => _version = '${p.version} (${p.buildNumber})');
     }, onError: (_) {});
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
@@ -52,6 +59,11 @@ class _CtTracePageState extends State<CtTracePage> {
     final mono = Theme.of(context).textTheme.bodySmall?.copyWith(fontFamily: 'monospace', fontSize: 13, height: 1.25);
     return Scaffold(
       appBar: AppBar(title: const Text('Журнал воспроизведения'), actions: [
+        TextButton.icon(
+          icon: const Icon(Icons.qr_code_2),
+          label: const Text('QR для телефона'),
+          onPressed: lines.isEmpty ? null : () => _showQr(context),
+        ),
         IconButton(
           tooltip: 'Очистить',
           icon: const Icon(Icons.delete_sweep_outlined),
@@ -65,8 +77,8 @@ class _CtTracePageState extends State<CtTracePage> {
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(
-                'Откройте видео, которое не запускается, вернитесь сюда и сфотографируйте экран. '
-                'Стрелки вверх/вниз — прокрутка.${_device.isEmpty ? '' : '\nУстройство: $_device'}',
+                'Откройте видео, которое не запускается, вернитесь сюда и нажмите «QR для телефона»: '
+                'отсканируйте коды камерой телефона и перешлите текст. Стрелки вверх/вниз — прокрутка.${_device.isEmpty ? '' : '\nУстройство: $_device'}',
                 style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: 10),
             Expanded(
@@ -77,6 +89,70 @@ class _CtTracePageState extends State<CtTracePage> {
                       itemCount: lines.length,
                       itemBuilder: (_, i) => Text(lines[i], style: mono),
                     ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  void _showQr(BuildContext context) {
+    final header = 'CloudTube ${_version.isEmpty ? '' : _version} · ${_device.isEmpty ? 'ТВ' : _device}'
+        ' · вывод: ${RiverSurface.direct ? 'SurfaceView' : 'текстура'}';
+    final pages = ctTracePages(CtTrace.lines, header);
+    showDialog<void>(context: context, builder: (_) => _QrPages(pages: pages));
+  }
+}
+
+/// Коды по одному на экран: ← → — соседние страницы (1 — самые свежие события).
+class _QrPages extends StatefulWidget {
+  final List<String> pages;
+  const _QrPages({required this.pages});
+
+  @override
+  State<_QrPages> createState() => _QrPagesState();
+}
+
+class _QrPagesState extends State<_QrPages> {
+  int _i = 0;
+
+  void _go(int d) => setState(() => _i = (_i + d).clamp(0, widget.pages.length - 1));
+
+  @override
+  Widget build(BuildContext context) {
+    final n = widget.pages.length;
+    final size = (MediaQuery.sizeOf(context).shortestSide * 0.62).clamp(220.0, 560.0);
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (_, e) {
+        if (e is! KeyDownEvent) return KeyEventResult.ignored;
+        if (e.logicalKey == LogicalKeyboardKey.arrowRight || e.logicalKey == LogicalKeyboardKey.arrowDown) {
+          _go(1);
+          return KeyEventResult.handled;
+        }
+        if (e.logicalKey == LogicalKeyboardKey.arrowLeft || e.logicalKey == LogicalKeyboardKey.arrowUp) {
+          _go(-1);
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: Dialog(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('Страница ${_i + 1} из $n', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text(n > 1 ? 'Отсканируйте камерой телефона, затем ← → — следующая страница' : 'Отсканируйте камерой телефона',
+                style: Theme.of(context).textTheme.bodyMedium),
+            const SizedBox(height: 14),
+            GestureDetector(
+              onTap: () => _go(_i + 1 < n ? 1 : -_i),
+              child: QrImageView(
+                data: widget.pages[_i],
+                size: size,
+                backgroundColor: Colors.white,
+                errorCorrectionLevel: QrErrorCorrectLevel.L,
+              ),
             ),
           ]),
         ),

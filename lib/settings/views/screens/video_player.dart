@@ -1,4 +1,3 @@
-import 'package:cloudtube/cloudtube/prefs.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -43,21 +42,6 @@ class VideoPlayerSettingsScreen extends StatelessWidget {
                   onToggle: cubit.toggleDash,
                   title: Text(locals.useDash),
                   description: Text(locals.useDashDescription),
-                ),
-                CustomSettingsTile(
-                  child: StatefulBuilder(
-                    builder: (context, setLocal) => SwitchListTile(
-                      secondary: const Icon(Icons.graphic_eq),
-                      value: CtPrefs.stableVolume.value,
-                      onChanged: (v) async {
-                        await CtPrefs.stableVolume.set(v);
-                        setLocal(() {});
-                      },
-                      title: const Text('Стабильная громкость'),
-                      subtitle: const Text(
-                          'Звук YouTube с выровненной громкостью: тихие места громче, громкие тише. Есть не у всех роликов'),
-                    ),
-                  ),
                 ),
                 SettingsTile.switchTile(
                   leading: const Icon(Icons.vpn_lock),

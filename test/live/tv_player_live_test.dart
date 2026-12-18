@@ -1,55 +1,95 @@
 import 'dart:convert';
+import 'dart:io';
 
-import 'package:cloudtube/cloudtube/yt_account.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:youtube_explode_dart/js_challenge.dart';
+import 'package:youtube_explode_dart/solvers.dart';
+
+const ua = 'Mozilla/5.0 (Linux armeabi-v7a; Android 7.1.2; Fire OS 6.0) Cobalt/22.lts.3.306369-gold (unlike Gecko) '
+    'v8/8.8.278.8-jit gles Starboard/13, Amazon_ATV_mediatek8695_2019/NS6294 (Amazon, AFTMM, Wireless) '
+    'com.amazon.firetv.youtube/22.3.r2.v66.0';
 
 void main() {
-  test('youtube.com/tv: версия клиента, скрипт плеера ТВ, sts, ответ player TVHTML5', () async {
-    final tv = await http.get(Uri.parse('https://www.youtube.com/tv'),
-        headers: {'User-Agent': CtYtAccount.tvUserAgent, 'Accept-Language': 'ru'});
-    final body = tv.body.replaceAll(r'\/', '/');
-    final ver = RegExp(r'"INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)"').firstMatch(tv.body)?.group(1);
-    final p = RegExp(r'(/s/player/[0-9a-zA-Z_-]+/[^"\s]*?tv-player[^"\s]*?\.js)').firstMatch(body)?.group(1);
-    print('tv page ${tv.statusCode} len ${tv.body.length} ver=$ver player=$p');
-    for (final m in RegExp(r'/s/player/[^"\s]+?\.js').allMatches(body).take(8)) {
-      print('  js: ${m.group(0)}');
-    }
-    final api = await http.get(Uri.parse('https://www.youtube.com/iframe_api'));
-    final id = RegExp(r'player\\?/([0-9a-zA-Z_-]{6,})\\?/').firstMatch(api.body)?.group(1);
-    print('iframe player id $id');
-    final u = p != null ? 'https://www.youtube.com$p' : 'https://www.youtube.com/s/player/$id/tv-player-ias.vflset/tv-player-ias.js';
-    final js = await http.get(Uri.parse(u));
-    final sts = RegExp(r'(?:signatureTimestamp|sts)\s*:\s*(\d{5})').firstMatch(js.body)?.group(1);
-    print('player js $u → ${js.statusCode}, len ${js.body.length}, sts=$sts');
-    for (final v in [ver, CtYtAccount.tvClientVersion]) {
-      if (v == null) continue;
-      final r = await http.post(Uri.parse('https://www.youtube.com/youtubei/v1/player?prettyPrint=false'),
-          headers: {
-            'Content-Type': 'application/json',
-            'User-Agent': CtYtAccount.tvUserAgent,
-            'X-Youtube-Client-Name': '7',
-            'X-Youtube-Client-Version': v,
-            'Origin': 'https://www.youtube.com',
-          },
-          body: jsonEncode({
-            'context': {
-              'client': {'clientName': 'TVHTML5', 'clientVersion': v, 'hl': 'ru', 'gl': 'RU', 'userAgent': CtYtAccount.tvUserAgent}
+  test('схема SmartTube: tv_config → плеер TCL → sts → player TVHTML5 → n', () async {
+    final cfg = await http.get(Uri.parse('https://www.youtube.com/tv_config?action_get_config=true&client=lb4&theme=cl'),
+        headers: {'User-Agent': ua});
+    final cb = cfg.body;
+    final js = RegExp(r'"WEB_PLAYER_CONTEXT_CONFIG_ID_LIVING_ROOM_WATCH":\{.*?"jsUrl":"(.*?)"').firstMatch(cb)?.group(1);
+    print('tv_config ${cfg.statusCode} len ${cb.length} jsUrl=$js challengeKey=${RegExp(r'"challengeRequestKey":"(.*?)"').hasMatch(cb)}');
+    final tv = await http.get(Uri.parse('https://www.youtube.com/tv'), headers: {'User-Agent': ua});
+    final visitor = RegExp(r'"visitorData":"(.*?)"').firstMatch(tv.body)?.group(1);
+    final lrId = RegExp(r'"LIVING_ROOM_PO_TOKEN_ID":"(.*?)"').firstMatch(tv.body)?.group(1)?.replaceAll(r'\u003d', '=');
+    final pu = RegExp(r'"player_url":"(.*?)"').firstMatch(tv.body)?.group(1);
+    print('tv page visitor=${visitor != null} lrId=$lrId player_url=$pu');
+    var jsUrl = (js ?? pu ?? '').replaceAll(r'\/', '/');
+    if (jsUrl.startsWith('/')) jsUrl = 'https://www.youtube.com$jsUrl';
+    final p = await http.get(Uri.parse(jsUrl));
+    final sts = RegExp(r'signatureTimestamp:(\d+)').firstMatch(p.body)?.group(1);
+    print('player $jsUrl ${p.statusCode} len ${p.body.length} sts=$sts');
+    final r = await http.post(Uri.parse('https://www.youtube.com/youtubei/v1/player'),
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': ua,
+          'X-Youtube-Client-Name': '7',
+          'X-Youtube-Client-Version': '7.20260901.15.00',
+          if (visitor != null) 'X-Goog-Visitor-Id': visitor,
+        },
+        body: jsonEncode({
+          'context': {
+            'client': {
+              'clientName': 'TVHTML5',
+              'clientVersion': '7.20260901.15.00',
+              'clientScreen': 'WATCH',
+              'userAgent': ua,
+              'browserName': 'Cobalt',
+              'browserVersion': '22.lts.3.306369-gold',
+              if (lrId != null) 'tvAppInfo': {'livingRoomPoTokenId': lrId},
+              'acceptLanguage': 'ru',
+              'acceptRegion': 'RU',
+              'utcOffsetMinutes': '180',
+              if (visitor != null) 'visitorData': visitor,
             },
-            'videoId': 'dQw4w9WgXcQ',
-            'contentCheckOk': true,
-            'racyCheckOk': true,
-            if (sts != null)
-              'playbackContext': {
-                'contentPlaybackContext': {'html5Preference': 'HTML5_PREF_WANTS', 'signatureTimestamp': int.parse(sts)}
-              },
-          }));
-      final j = jsonDecode(r.body) as Map;
-      final ps = j['playabilityStatus'] as Map?;
-      final sd = j['streamingData'] as Map?;
-      final af = (sd?['adaptiveFormats'] as List?) ?? const [];
-      print('player v=$v → ${r.statusCode} ${ps?['status']} ${ps?['reason'] ?? ''} '
-          'adaptive=${af.length} cipher=${af.where((f) => (f as Map)['signatureCipher'] != null).length}');
+            'user': {'enableSafetyMode': false, 'lockedSafetyMode': false},
+          },
+          'playbackContext': {
+            'contentPlaybackContext': {
+              'html5Preference': 'HTML5_PREF_WANTS',
+              'lactMilliseconds': 60000,
+              'isInlinePlaybackNoAd': true,
+              'signatureTimestamp': int.parse(sts!),
+            },
+            'devicePlaybackCapabilities': {'supportsVp9Encoding': true, 'supportXhr': false},
+          },
+          'racyCheckOk': true,
+          'contentCheckOk': true,
+          'videoId': 'dQw4w9WgXcQ',
+        }));
+    final j = jsonDecode(r.body) as Map;
+    final ps = j['playabilityStatus'] as Map?;
+    final af = ((j['streamingData'] as Map?)?['adaptiveFormats'] as List?) ?? const [];
+    final withUrl = af.where((f) => (f as Map)['url'] != null).toList();
+    print('player → ${r.statusCode} ${ps?['status']} ${ps?['reason'] ?? ''} adaptive=${af.length} url=${withUrl.length} '
+        'cipher=${af.where((f) => (f as Map)['signatureCipher'] != null).length} sabr=${(j['streamingData'] as Map?)?['serverAbrStreamingUrl'] != null}');
+    if (withUrl.isEmpty) return;
+    final u = Uri.parse((withUrl.first as Map)['url'] as String);
+    final n = u.queryParameters['n'];
+    print('first url n=$n itag=${(withUrl.first as Map)['itag']}');
+    final deno = Platform.environment['DENO'];
+    if (n != null && deno != null) {
+      final solver = await DenoEJSSolver.init(denoExe: deno);
+      try {
+        final res = await solver.solveBulk(jsUrl, {JSChallengeType.n: [n]});
+        print('n solved: $n → ${res[n]}');
+        final fixed = u.replace(queryParameters: {...u.queryParameters, 'n': res[n] ?? n, 'range': '0-9999'});
+        final h = await http.get(fixed, headers: {'User-Agent': ua});
+        print('stream GET with solved n → ${h.statusCode}, ${h.bodyBytes.length} bytes');
+        final h2 = await http.get(u.replace(queryParameters: {...u.queryParameters, 'range': '0-9999'}), headers: {'User-Agent': ua});
+        print('stream GET without solving → ${h2.statusCode}, ${h2.bodyBytes.length} bytes');
+      } catch (e) {
+        print('solver error: $e');
+      }
+      solver.dispose();
     }
-  });
+  }, timeout: const Timeout(Duration(minutes: 4)));
 }

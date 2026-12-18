@@ -1,3 +1,5 @@
+import 'package:cloudtube/cloudtube/clock.dart';
+import 'package:cloudtube/cloudtube/storyboard.dart';
 import 'package:cloudtube/cloudtube/chapters.dart';
 import '../../../../cloudtube/sponsor_toast.dart';
 import '../../../../cloudtube/tv_channels.dart';
@@ -115,10 +117,25 @@ class TvPlayerControls extends StatelessWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      currentlyPlaying?.title ?? '',
-                                      style: textTheme.headlineLarge
-                                          ?.copyWith(color: Colors.white),
+                                    Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            currentlyPlaying?.title ?? '',
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: textTheme.headlineLarge
+                                                ?.copyWith(color: Colors.white),
+                                          ),
+                                        ),
+                                        // часы — как в SmartTube: на ТВ других под рукой нет
+                                        Padding(
+                                          padding: const EdgeInsets.only(left: 24, top: 6),
+                                          child: CtClock(
+                                              style: textTheme.headlineSmall?.copyWith(color: Colors.white)),
+                                        ),
+                                      ],
                                     ),
                                     Padding(
                                       padding: const EdgeInsets.only(top: 16.0),
@@ -451,6 +468,16 @@ class TvPlayerControls extends StatelessWidget {
                                                           child: Container(
                                                               width: 3, height: h, color: Colors.black.withValues(alpha: 0.6)),
                                                         ),
+                                                    // кадр того места, куда перематываем (раскадровка YouTube)
+                                                    if (seek != null &&
+                                                        CtStoryboards.of(currentlyPlaying?.videoId ?? '') != null)
+                                                      Positioned(
+                                                        bottom: 40,
+                                                        left: (c.maxWidth * f - 160).clamp(0.0, (c.maxWidth - 320).clamp(0.0, double.infinity)),
+                                                        child: CtStoryboardThumb(
+                                                            sb: CtStoryboards.of(currentlyPlaying?.videoId ?? '')!,
+                                                            position: seek),
+                                                      ),
                                                     if (seek != null)
                                                       Positioned(
                                                         left: (c.maxWidth * f - 12).clamp(0.0, c.maxWidth - 24),

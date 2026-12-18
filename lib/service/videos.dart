@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/storyboard.dart';
 part of '../service.dart';
 
 /// Запросы: видео, поиск, тренды, SponsorBlock, DeArrow, дизлайки.
@@ -9,7 +10,10 @@ mixin VideoApi on ServiceBase {
         serverOverride: serverOverride);
     final response = await httpClient.get(req.uri, headers: req.headers);
 
-    var video = Video.fromJson((await handleResponse(response)) as Map<String, dynamic>);
+    final json = (await handleResponse(response)) as Map<String, dynamic>;
+    // раскадровка (свой сервер) — кадры при перемотке на ТВ
+    CtStoryboards.remember(videoId, ctParseInvidiousStoryboards(json['storyboards']));
+    var video = Video.fromJson(json);
     video = (await DeArrow.processVideos([video]))[0];
     video = video.copyWith(
         recommendedVideos:

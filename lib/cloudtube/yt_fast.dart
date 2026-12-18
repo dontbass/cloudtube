@@ -1,3 +1,4 @@
+import 'storyboard.dart';
 import 'dart:async';
 import 'net.dart';
 import 'dart:convert';
@@ -367,6 +368,10 @@ class CtYtFast {
             if (f['isDrc'] == true) 'isDrc': true,
           }
     ];
+    // раскадровка — кадры при перемотке на ТВ
+    final sbSpec = (((base['storyboards'] as Map?)?['playerStoryboardSpecRenderer'] as Map?)?['spec']) ??
+        (((vis?['storyboards'] as Map?)?['playerStoryboardSpecRenderer'] as Map?)?['spec']);
+    if (sbSpec is String) CtStoryboards.remember(id, ctParseStoryboardSpec(sbSpec, (j['lengthSeconds'] as int) * 1000));
     // HLS-мастер VISIONOS: дорожки дубляжа для меню «Звук» и их воспроизведение (ТВ)
     final visHls = (vis?['streamingData'] as Map?)?['hlsManifestUrl'];
     if (visHls is String) CtHlsLocal.rememberVisionHls(id, visHls);

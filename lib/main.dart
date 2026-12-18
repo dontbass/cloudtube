@@ -1,4 +1,3 @@
-import 'package:cloudtube/cloudtube/prefs.dart';
 import 'package:river_player/river_player.dart' show RiverSurface;
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:cloudtube/cloudtube/trace.dart';

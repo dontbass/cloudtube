@@ -65,6 +65,10 @@ class MainActivity : AudioServiceActivity() {
                 result.success(applicationInfo.nativeLibraryDir)
                 return@setMethodCallHandler
             }
+            if (call.method == "device") {
+                result.success("${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}")
+                return@setMethodCallHandler
+            }
             if (call.method == "netType") {
                 result.success(ctNetType())
                 return@setMethodCallHandler

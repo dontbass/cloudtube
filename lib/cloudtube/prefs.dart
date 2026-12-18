@@ -77,6 +77,8 @@ abstract final class CtPrefs {
   /// Масштаб интерфейса на ТВ.
   /// Закреплённые в меню ТВ каналы и плейлисты (JSON-список).
   static final tvPins = _string('ct-tv-pins');
+  /// Группы подписок (JSON-список {n, ids}).
+  static final subGroups = _string('ct-sub-groups');
   static final tvScale = _double('ct-tv-scale', 0.8, min: 0.5, max: 1.0);
 
   /// Промежуточная тема: «Пергамент» (светлая) / «Сумерки» (тёмная).

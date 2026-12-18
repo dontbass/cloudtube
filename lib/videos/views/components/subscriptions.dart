@@ -6,6 +6,7 @@ import 'package:cloudtube/main.dart';
 import 'package:cloudtube/utils/views/tv/components/tv_horizontal_item_list.dart';
 
 import '../../../cloudtube/sub_channels.dart';
+import '../../../cloudtube/sub_groups.dart';
 import '../../../cloudtube/compact.dart';
 import '../../../cloudtube/tv_channels.dart';
 import '../../../utils/models/paginated_list.dart';
@@ -45,6 +46,10 @@ class _SubscriptionsWithChannelsState extends State<_SubscriptionsWithChannels> 
   final _order = CtStableOrder();
   List<(String, String)> _subs = const [];
   String? _selected;
+
+  /// Выбранная группа подписок (null — все) и её каналы на момент выбора.
+  String? _group;
+  Set<String>? _groupIds;
   bool _stripHidden = false;
   late PaginatedVideoList _list = CtFeedTap(SubscriptionVideoList(), _feed, onReload: _loadSubs);
 
@@ -62,8 +67,15 @@ class _SubscriptionsWithChannelsState extends State<_SubscriptionsWithChannels> 
 
   @override
   void dispose() {
+    CtSubGroups.list.removeListener(_groupsChanged);
     _feed.dispose();
     super.dispose();
+  }
+
+  PaginatedVideoList _feedList() {
+    final ids = _groupIds;
+    return CtFeedTap(ids == null ? SubscriptionVideoList() : CtGroupFeed(SubscriptionVideoList(), ids), _feed,
+        onReload: _loadSubs);
   }
 
   void _select(String? id) {
@@ -71,8 +83,37 @@ class _SubscriptionsWithChannelsState extends State<_SubscriptionsWithChannels> 
     setState(() {
       _selected = id;
       // «Все» — заново с первой страницы; канал — его последние ролики
-      _list = id == null ? CtFeedTap(SubscriptionVideoList(), _feed, onReload: _loadSubs) : ctChannelLatest(id);
+      _list = id == null ? _feedList() : ctChannelLatest(id);
     });
+  }
+
+  void _selectGroup(String? name) {
+    final g = name == null ? null : CtSubGroups.list.value.where((g) => g.name == name).firstOrNull;
+    setState(() {
+      _group = g?.name;
+      _groupIds = g == null ? null : {...g.ids};
+      _selected = null;
+      _feed.value = const [];
+      _order.reset();
+      _list = _feedList();
+    });
+  }
+
+  /// Группу изменили или удалили — лента собирается заново.
+  void _groupsChanged() {
+    if (_group == null || !mounted) return;
+    final g = CtSubGroups.list.value.where((g) => g.name == _group).firstOrNull;
+    if (g == null) {
+      _selectGroup(null);
+    } else if (g.ids.length != _groupIds?.length || !g.ids.containsAll(_groupIds!)) {
+      _selectGroup(g.name);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    CtSubGroups.list.addListener(_groupsChanged);
   }
 
   @override
@@ -80,15 +121,31 @@ class _SubscriptionsWithChannelsState extends State<_SubscriptionsWithChannels> 
     return ValueListenableBuilder<List<Video>>(
       valueListenable: _feed,
       builder: (context, feed, _) {
-        final channels = _order.apply(ctRankSubChannels(_subs, feed), hasFeed: feed.isNotEmpty);
+        final gIds = _groupIds;
+        final channels = _order.apply(
+            ctRankSubChannels(gIds == null ? _subs : [for (final s in _subs) if (gIds.contains(s.$1)) s], feed)
+                .where((c) => gIds == null || gIds.contains(c.id))
+                .toList(),
+            hasFeed: feed.isNotEmpty);
         final sel = _selected == null ? null : channels.where((c) => c.id == _selected).firstOrNull;
         final compact = ctIsCompact(context);
         final list = VideoList(
-          key: ValueKey(_selected ?? '*all'),
+          key: ValueKey('${_group ?? ''}/${_selected ?? '*all'}'),
           animateDownload: true,
           paginatedVideoList: _list,
         );
         return Column(children: [
+          // группы подписок: «Все», свои группы, «+ Группа»
+          if (_subs.isNotEmpty)
+            ClipRect(
+              child: AnimatedAlign(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                heightFactor: compact && _stripHidden ? 0 : 1,
+                child: CtSubGroupBar(selected: _group, onSelect: _selectGroup, subs: _subs),
+              ),
+            ),
           if (channels.isNotEmpty)
             // компактный вид: при прокрутке вниз ряд каналов уезжает, вверх — возвращается
             ClipRect(

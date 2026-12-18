@@ -1,4 +1,5 @@
 import 'storyboard.dart';
+import 'yt_tv_player.dart';
 import 'dart:async';
 import 'net.dart';
 import 'dart:convert';
@@ -71,11 +72,15 @@ class CtYtFast {
           'Origin': 'https://www.youtube.com',
         })
         .timeout(const Duration(seconds: 7));
-    if (r.statusCode != 200) return null;
+    if (r.statusCode != 200) {
+      CtTrace.mark('адаптер: $name — HTTP ${r.statusCode}');
+      return null;
+    }
     final j = (await ctJsonDecodeBytes(r.bodyBytes)) as Map<String, dynamic>;
     final st = (j['playabilityStatus'] as Map?)?['status'];
     if (st != 'OK') {
       _log.info('player $name $id: $st ${(j['playabilityStatus'] as Map?)?['reason'] ?? ''}');
+      CtTrace.mark('адаптер: $name — $st ${(j['playabilityStatus'] as Map?)?['reason'] ?? ''}');
       return null;
     }
     return j;
@@ -287,6 +292,11 @@ class CtYtFast {
       }, onError: (_) {}));
     }
     CtTrace.mark('адаптер: player VISIONOS ${vis != null ? 'ok' : 'нет'}');
+    // все отказали (обычно «подтвердите, что вы не бот») — со входом в аккаунт: клиент ТВ, как SmartTube
+    if (ios == null && vis == null && (vr == null || ((vr['streamingData'] as Map?)?['adaptiveFormats'] as List?)?.isEmpty != false)) {
+      final tv = await CtYtTvPlayer.player(id);
+      if (tv != null) vr = tv;
+    }
     final base = ios ?? vis ?? vr;
     if (base == null) return null;
     final d = (base['videoDetails'] as Map?) ?? const {};

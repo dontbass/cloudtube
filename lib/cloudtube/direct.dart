@@ -8,7 +8,6 @@ import 'package:logging/logging.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' as yt;
 
 import 'yt_account.dart';
-import 'yt_js.dart';
 import 'yt_comments.dart';
 import 'trace.dart';
 import 'yt_fast.dart';
@@ -297,10 +296,6 @@ class _CtDirect {
       if (an != null && an.muxed.isNotEmpty) vr = an;
     }
     if (ios == null && vr == null) {
-      // YouTube просит «подтвердить, что вы не бот» — со входом в аккаунт берём потоки клиентом ТВ (как SmartTube)
-      vr = await _manifestSignedIn(id);
-    }
-    if (ios == null && vr == null) {
       // оба быстрых клиента отказали — стандартный путь библиотеки (медленнее, со страницей просмотра)
       try {
         vr = await _yt.videos.streams.getManifest(id).timeout(const Duration(seconds: 12));
@@ -418,41 +413,6 @@ class _CtDirect {
       };
     } catch (e) {
       CtTrace.mark('адаптер: данные видео от ТВ-клиента не получены: $e');
-      return null;
-    }
-  }
-
-  yt.YoutubeExplode? _ytAuthInst;
-
-  /// Отдельный экземпляр с решателем «задачек» плеера (подпись и n) во встроенном браузере.
-  yt.YoutubeExplode get _ytAuth => _ytAuthInst ??= yt.YoutubeExplode(jsSolver: CtWebViewEjsSolver());
-
-  /// Потоки от имени аккаунта: клиент YouTube для ТВ (TVHTML5) с токеном входа «кодом» —
-  /// так делает SmartTube. YouTube не требует от такого запроса проверки «я не бот».
-  /// null — не вошли в аккаунт, не Android или YouTube всё равно отказал.
-  Future<yt.StreamManifest?> _manifestSignedIn(String id) async {
-    final refresh = _refresh ?? ctYtRefreshToken;
-    if (refresh == null || refresh.isEmpty) {
-      CtTrace.mark('адаптер: вход в аккаунт YouTube не выполнен — путь «как SmartTube» недоступен');
-      return null;
-    }
-    if (!Platform.isAndroid) return null;
-    try {
-      final access = await CtYtAccount.accessToken(refresh);
-      final tv = yt.YoutubeApiClient.tv;
-      final p = jsonDecode(jsonEncode(tv.payload)) as Map<String, dynamic>;
-      final cl = (p['context'] as Map)['client'] as Map;
-      cl['clientVersion'] = CtYtAccount.tvClientVersion;
-      cl['userAgent'] = CtYtAccount.tvUserAgent;
-      final c = yt.YoutubeApiClient(p, tv.apiUrl,
-          headers: {...tv.headers, 'Authorization': 'Bearer $access', 'User-Agent': CtYtAccount.tvUserAgent});
-      CtTrace.mark('адаптер: клиент ТВ со входом в аккаунт (как SmartTube)');
-      final m = await _ytAuth.videos.streams.getManifest(id, ytClients: [c]).timeout(const Duration(seconds: 40));
-      CtTrace.mark('адаптер: ТВ со входом — со звуком ${m.muxed.length}, видео ${m.videoOnly.length}, звук ${m.audioOnly.length}');
-      return m;
-    } catch (e) {
-      CtTrace.mark('адаптер: ТВ со входом не дал потоков: $e');
-      _log.warning('signed-in tv $id: $e');
       return null;
     }
   }

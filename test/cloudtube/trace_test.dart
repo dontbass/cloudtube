@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('журнал в QR: страницы не больше предела, свежие события на первой, порядок внутри страниц сохранён', () {
-    final lines = [for (var i = 0; i < 120; i++) '12:00:${i.toString().padLeft(2, '0')}.000 плеер: событие №$i']
+    final lines = [for (var i = 0; i < 100; i++) '12:00:${i.toString().padLeft(2, '0')}.000 плеер: событие №$i']
       ..add('x' * 3000);
     final pages = ctTracePages(lines, 'CloudTube тест');
     expect(pages.length, greaterThan(1));

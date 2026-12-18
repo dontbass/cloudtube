@@ -10,10 +10,25 @@ import 'package:http/io_client.dart';
 /// Раньше у сервиса, YouTube-адаптера, комментариев и входа было по своему клиенту — у каждого
 /// свой пул соединений, и TLS-рукопожатие с одними и теми же хостами повторялось. Общий клиент
 /// держит соединения открытыми (keep-alive) и переиспользует их между запросами.
-final http.Client ctHttp = IOClient(HttpClient()
+final http.Client ctHttp = _CtTimeoutClient(IOClient(HttpClient()
   ..idleTimeout = const Duration(seconds: 60)
   ..connectionTimeout = const Duration(seconds: 12)
-  ..maxConnectionsPerHost = 8);
+  ..maxConnectionsPerHost = 8));
+
+/// Предел ожидания ответа (до заголовков). connectionTimeout ограничивает только само
+/// подключение: если фильтр провайдера «молча» глотает пакеты после него, запрос висел
+/// бесконечно, а с ним — экран загрузки. Тело ответа не ограничиваем (скачивание идёт долго).
+class _CtTimeoutClient extends http.BaseClient {
+  _CtTimeoutClient(this._inner);
+  final http.Client _inner;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      _inner.send(request).timeout(const Duration(seconds: 30));
+
+  @override
+  void close() => _inner.close();
+}
 
 /// Ответы больше этого размера разбираются в фоновом изоляте — крупный JSON (видео, поиск,
 /// лента) не подтормаживает интерфейс.

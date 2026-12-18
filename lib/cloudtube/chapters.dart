@@ -7,7 +7,7 @@ class CtChapter {
   const CtChapter(this.start, this.title);
 
   @override
-  bool operator ==(Object o) => o is CtChapter && o.start == start && o.title == title;
+  bool operator ==(Object other) => other is CtChapter && other.start == start && other.title == title;
   @override
   int get hashCode => Object.hash(start, title);
   @override

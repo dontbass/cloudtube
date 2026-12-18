@@ -22,7 +22,9 @@ class HomeView extends StatelessWidget {
           query: search,
           searchNow: true,
         ))
-        .then((value) => context.read<AppCubit>().updateLayout());
+        .then((value) {
+      if (context.mounted) context.read<AppCubit>().updateLayout();
+    });
   }
 
   List<Widget> getSmallSources(

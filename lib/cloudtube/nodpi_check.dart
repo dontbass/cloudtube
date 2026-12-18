@@ -5,6 +5,7 @@ import 'package:logging/logging.dart';
 
 import 'direct.dart' show ctDirectStreamHeaders;
 import 'nodpi.dart';
+import 'updater.dart' show CtUpdater;
 import 'yt_fast.dart';
 
 /// Результат проверки одной стратегии.
@@ -28,7 +29,10 @@ class CtDpiResult {
     final parts = <String>[
       pageOk ? 'youtube.com открылся' : 'youtube.com не открылся',
       imageOk ? 'картинки грузятся' : 'картинки не грузятся',
-      if (mbps != null) 'видео ${mbps!.toStringAsFixed(1)} Мбит/с' else if (error != null) 'видео: $error',
+      if (bytes != null && bytes! > 0)
+        'видео ${mbps!.toStringAsFixed(1)} Мбит/с'
+      else if (bytes != null)
+        'видео не идёт${error != null ? ': $error' : ''}',
     ];
     return parts.join(', ');
   }
@@ -53,7 +57,7 @@ class CtDpiCheck {
 
   static const _testVideo = 'dQw4w9WgXcQ';
   static const _maxBytes = 6 * 1024 * 1024;
-  static const _videoTime = Duration(seconds: 8);
+  static const _videoTime = Duration(seconds: 15);
 
   String get report => _lines.join('\n');
 
@@ -66,6 +70,9 @@ class CtDpiCheck {
   Future<void> run() async {
     final net = await CtNoDpi.netType();
     await CtNoDpi.refreshNet(force: true);
+    final ver = await CtUpdater.installedVersion().catchError((_) => '?');
+    final dev = await CtNoDpi.deviceName();
+    _say('CloudTube $ver, $dev.');
     _say('Сеть: ${_netName(net)}. Сейчас: «${ctDpiStrategy(CtNoDpi.mode).title}».');
 
     // 1. DNS: провайдер и зашифрованный
@@ -119,7 +126,18 @@ class CtDpiCheck {
     // 4. вывод
     final off = results.firstWhere((r) => r.strategy.id == 0);
     final good = results.where((r) => r.ok && (videoUrl == null || (r.bytes ?? 0) > 0)).toList();
-    if (good.isEmpty) {
+    final pageOnly = results.where((r) => r.ok && r.strategy.id != 0).toList();
+    if (videoUrl != null) {
+      _say('Видеосерверы: ${CtVideoNodes.liveCount} адресов отвечали, ${CtVideoNodes.deadCount} не отвечали.');
+    }
+    if (good.isEmpty && pageOnly.isNotEmpty && videoUrl != null) {
+      // сайт открывается, видео — нет: оставим стратегию для сайта, плеер сам перебирает видеосерверы
+      best = pageOnly.first.strategy;
+      verdict = 'youtube.com открывается («${best!.title}»), но видео не пошло: видеосерверы не отвечают — '
+          'похоже, их адреса заблокированы. Эта стратегия включена: при просмотре приложение само ищет '
+          'живой видеосервер, иногда это помогает. Если видео не пойдёт — здесь нужен VPN.';
+      await CtNoDpi.setMode(best!.id);
+    } else if (good.isEmpty) {
       best = null;
       verdict = 'Ни одна стратегия не помогла. Похоже, YouTube в этой сети заблокирован по адресам '
           'или работают белые списки (часто на мобильном интернете) — здесь нужен VPN или сервер-посредник. '
@@ -132,7 +150,7 @@ class CtDpiCheck {
       verdict = offOk
           ? 'Замедления в этой сети не видно — обход не нужен, он будет выключен.'
           : 'Лучшая стратегия: «${top.strategy.title}»'
-              '${top.mbps != null ? ' (${top.mbps!.toStringAsFixed(1)} Мбит/с, без обхода — ${off.mbps?.toStringAsFixed(1) ?? 'не работает'})' : ''}. '
+              '${top.mbps != null ? ' (${top.mbps!.toStringAsFixed(1)} Мбит/с, без обхода — ${(off.bytes ?? 0) > 0 ? off.mbps!.toStringAsFixed(1) : 'не работает'})' : ''}. '
               'Она включена для ${CtNoDpi.cellular ? 'мобильной сети' : 'Wi-Fi и проводной сети'}.';
       await CtNoDpi.setMode(best!.id);
     }
@@ -209,30 +227,37 @@ class CtDpiCheck {
     }
   }
 
+  /// Скорость видео. Несколько попыток в пределах [_videoTime], как делает плеер: прокси
+  /// отбрасывает мёртвые видеосерверы и при повторе идёт на другой адрес.
   Future<void> _probeVideo(CtDpiResult r, int? port, String videoUrl) async {
-    final c = _client(port);
     final sw = Stopwatch()..start();
     var n = 0;
-    try {
-      final rq = await c.getUrl(Uri.parse(videoUrl)).timeout(_videoTime);
-      rq.headers.set('range', 'bytes=0-${_maxBytes - 1}');
-      ctDirectStreamHeaders(videoUrl).forEach(rq.headers.set);
-      final rs = await rq.close().timeout(_videoTime);
-      if (rs.statusCode != 200 && rs.statusCode != 206) throw HttpException('HTTP ${rs.statusCode}');
-      final done = Completer<void>();
-      final sub = rs.listen((d) {
-        n += d.length;
-        if (n >= _maxBytes && !done.isCompleted) done.complete();
-      }, onDone: () => done.isCompleted ? null : done.complete(), onError: (Object e) {
-        if (!done.isCompleted) done.completeError(e);
-      });
-      final left = _videoTime - sw.elapsed;
-      await done.future.timeout(left.isNegative ? Duration.zero : left, onTimeout: () {});
-      await sub.cancel();
-    } catch (e) {
-      if (n == 0) r.error = 'видео: ${_short(e)}';
-    } finally {
-      c.close(force: true);
+    var tries = 0;
+    while (n == 0 && sw.elapsed < _videoTime - const Duration(seconds: 2)) {
+      tries++;
+      final c = _client(port);
+      try {
+        final left = _videoTime - sw.elapsed;
+        final rq = await c.getUrl(Uri.parse(videoUrl)).timeout(left);
+        rq.headers.set('range', 'bytes=0-${_maxBytes - 1}');
+        ctDirectStreamHeaders(videoUrl).forEach(rq.headers.set);
+        final rs = await rq.close().timeout(_videoTime - sw.elapsed);
+        if (rs.statusCode != 200 && rs.statusCode != 206) throw HttpException('HTTP ${rs.statusCode}');
+        final done = Completer<void>();
+        final sub = rs.listen((d) {
+          n += d.length;
+          if (n >= _maxBytes && !done.isCompleted) done.complete();
+        }, onDone: () => done.isCompleted ? null : done.complete(), onError: (Object e) {
+          if (!done.isCompleted) done.completeError(e);
+        });
+        final rest = _videoTime - sw.elapsed;
+        await done.future.timeout(rest.isNegative ? Duration.zero : rest, onTimeout: () {});
+        await sub.cancel();
+      } catch (e) {
+        if (n == 0) r.error = '${_short(e)}${tries > 1 ? ' (попыток: $tries)' : ''}';
+      } finally {
+        c.close(force: true);
+      }
     }
     r.bytes = n;
     r.took = sw.elapsed;

@@ -44,8 +44,7 @@ const ctDpiStrategies = <CtDpiStrategy>[
       byedpi: ['--disorder', '1', '--fake', '-1', '--ttl', '8', ..._fakeGoogle]),
   CtDpiStrategy(13, 'Подделка, короткий TTL', 'Для провайдеров, у которых фильтр ближе к абоненту',
       byedpi: ['--split', '1+s', '--fake', '-1', '--ttl', '4', ..._fakeGoogle]),
-  CtDpiStrategy(14, 'Подделка с MD5-подписью', 'Подделку отбрасывает сервер, а не сеть; на части устройств не работает',
-      byedpi: ['--fake', '-1', '--md5sig', ..._fakeGoogle]),
+  // 14 (подделка с MD5-подписью) убрана: ядро Android её не поддерживает («Protocol not available»)
   CtDpiStrategy(15, 'Срочный байт в имени сайта', 'Один байт имени уходит «вне потока» (OOB)',
       byedpi: ['--oob', '1+s', '--tlsrec', '1+s']),
   CtDpiStrategy(16, 'Обратный порядок + записи', 'Начало соединения режется и уходит не по порядку',
@@ -139,6 +138,16 @@ abstract final class CtNoDpi {
       return await _net.invokeMethod<String>('netType') ?? 'other';
     } catch (_) {
       return 'other';
+    }
+  }
+
+  /// Устройство для отчёта проверки: «Xiaomi 2201117TG, Android 13».
+  static Future<String> deviceName() async {
+    if (!Platform.isAndroid) return Platform.operatingSystemVersion;
+    try {
+      return await _net.invokeMethod<String>('device') ?? 'Android';
+    } catch (_) {
+      return 'Android';
     }
   }
 
@@ -262,7 +271,7 @@ class CtDpiProxy {
       }
       final left = r.takeBuffered();
       if (left.isNotEmpty) remote.sock.add(left);
-      await _pipe(r, client, remote);
+      await _pipe(r, client, remote, video: ctIsVideoHost(line[1].split(':').first));
     } catch (e) {
       _log.fine('соединение: $e');
     } finally {
@@ -272,25 +281,36 @@ class CtDpiProxy {
   }
 
   /// Соединение с сервером: адреса — у провайдера (зашифрованный DNS — только если провайдер
-  /// не отдал нормальных адресов), пробуем до трёх по очереди; путь — напрямую или через ByeDPI.
+  /// не отдал нормальных адресов), пробуем по очереди; путь — напрямую или через ByeDPI.
   ///
-  /// Раньше адрес всегда брался из DoH, и только первый: в части сетей адреса Google из DoH
-  /// недоступны (No route to host), а те, что отдаёт DNS провайдера, работают.
+  /// Для видеосерверов (*.googlevideo.com) — выбор живого узла ([CtVideoNodes]): ТСПУ режет
+  /// видео по адресам отдельных групп серверов Google, а не по имени. Мёртвый адрес (не ответил
+  /// за 3 с или не прислал ни байта) запоминается на 10 минут; вместо него берутся другие адреса
+  /// этого имени (IPv4 и IPv6), адреса из DoH и адреса, с которых видео недавно шло, — с тем же
+  /// именем сервера в запросе (подстановка адреса).
   Future<_CtConn> _open(String host, int port, CtDpiStrategy? st) async {
-    final ips = st == null ? const <InternetAddress>[] : await ctResolve(host);
-    final targets = <Object>[...ips.take(3)];
+    final video = ctIsVideoHost(host);
+    final ips = st == null ? const <InternetAddress>[] : await ctResolve(host, video: video);
+    final targets = <Object>[...(video ? CtVideoNodes.candidates(ips) : ips.take(3))];
     if (targets.isEmpty) targets.add(host);
+    final limit = video ? const Duration(seconds: 3) : const Duration(seconds: 6);
     Object? last;
+    void failed(Object t, Object e) {
+      last = e;
+      if (video && t is InternetAddress) CtVideoNodes.dead(t);
+      _log.fine('$host через ${t is InternetAddress ? t.address : t}: $e');
+    }
+
     if (st?.byedpi != null) {
       try {
         final bp = await byeDpi.ensure(st!.byedpi!);
         for (final t in targets) {
           try {
-            return await ctSocks5Connect(bp, t is InternetAddress ? t.address : host, port)
-                .timeout(const Duration(seconds: 8));
+            final c = await ctSocks5Connect(bp, t is InternetAddress ? t.address : host, port)
+                .timeout(video ? const Duration(seconds: 5) : const Duration(seconds: 8));
+            return c..addr = t is InternetAddress ? t : null;
           } catch (e) {
-            last = e;
-            _log.fine('$host через ${t is InternetAddress ? t.address : t}: $e');
+            failed(t, e);
           }
         }
         throw last ?? SocketException('нет соединения с $host');
@@ -301,19 +321,39 @@ class CtDpiProxy {
     }
     for (final t in targets) {
       try {
-        final s = await Socket.connect(t, port, timeout: const Duration(seconds: 6));
+        final s = await Socket.connect(t, port, timeout: limit);
         s.setOption(SocketOption.tcpNoDelay, true);
-        return _CtConn(s, s);
+        return _CtConn(s, s)..addr = t is InternetAddress ? t : null;
       } catch (e) {
-        last = e;
-        _log.fine('$host через ${t is InternetAddress ? t.address : t}: $e');
+        failed(t, e);
       }
     }
     throw last ?? SocketException('нет соединения с $host');
   }
 
-  static Future<void> _pipe(_Reader r, Socket client, _CtConn remote) async {
-    final down = client.addStream(remote.input).then((_) => client.close()).catchError((_) {});
+  /// Перекладываем байты в обе стороны. Для видеосервера: если он за 7 с не прислал ни байта
+  /// (фильтр «молча» глотает ответ) или закрыл соединение, ничего не прислав, — адрес мёртвый,
+  /// соединение рвём сразу, чтобы плеер повторил запрос (и попал на другой адрес), а не ждал.
+  static Future<void> _pipe(_Reader r, Socket client, _CtConn remote, {bool video = false}) async {
+    var got = 0;
+    Timer? dog;
+    if (video && remote.addr != null) {
+      dog = Timer(const Duration(seconds: 7), () {
+        if (got > 0) return;
+        CtVideoNodes.dead(remote.addr!);
+        remote.sock.destroy();
+        client.destroy();
+      });
+    }
+    final input = remote.input.map((d) {
+      if (got == 0 && video && remote.addr != null) {
+        dog?.cancel();
+        CtVideoNodes.live(remote.addr!);
+      }
+      got += d.length;
+      return d;
+    });
+    final down = client.addStream(input).then((_) => client.close()).catchError((_) {});
     final up = () async {
       while (await r.it.moveNext()) {
         remote.sock.add(r.it.current);
@@ -323,6 +363,8 @@ class CtDpiProxy {
     }()
         .catchError((_) {});
     await Future.wait([down, up]);
+    dog?.cancel();
+    if (video && got == 0 && remote.addr != null) CtVideoNodes.dead(remote.addr!);
   }
 
   static Future<void> _sendHello(Socket s, Uint8List hdr, Uint8List body, int m) async {
@@ -375,7 +417,72 @@ class CtDpiProxy {
 class _CtConn {
   final Socket sock;
   final Stream<Uint8List> input;
+
+  /// Адрес сервера (если соединялись по адресу) — для учёта живых и мёртвых видеосерверов.
+  InternetAddress? addr;
   _CtConn(this.sock, this.input);
+}
+
+bool ctIsVideoHost(String host) => host.toLowerCase().endsWith('.googlevideo.com');
+
+/// Живые и мёртвые адреса видеосерверов YouTube (googlevideo). ТСПУ режет видео по адресам групп
+/// серверов Google (около 32 адресов); заблокированные узлы со временем меняются, а «память»
+/// фильтра — около 10 минут. Поэтому мёртвый адрес не трогаем 10 минут, а живые (с которых
+/// видео шло) держим под рукой как запасные — подключение к ним с именем другого узла работает.
+abstract final class CtVideoNodes {
+  static final _dead = <String, DateTime>{};
+  static final _live = <String, InternetAddress>{}; // по порядку: последний — самый свежий
+
+  static bool isDead(InternetAddress a) {
+    final t = _dead[a.address];
+    if (t == null) return false;
+    if (t.isBefore(DateTime.now())) {
+      _dead.remove(a.address);
+      return false;
+    }
+    return true;
+  }
+
+  static void dead(InternetAddress a) {
+    _dead[a.address] = DateTime.now().add(const Duration(minutes: 10));
+    _live.remove(a.address);
+  }
+
+  static void live(InternetAddress a) {
+    _dead.remove(a.address);
+    _live.remove(a.address);
+    _live[a.address] = a;
+    while (_live.length > 24) {
+      _live.remove(_live.keys.first);
+    }
+  }
+
+  static int get deadCount => _dead.values.where((t) => t.isAfter(DateTime.now())).length;
+  static int get liveCount => _live.length;
+
+  /// Порядок попыток: живые адреса имени (IPv4 и IPv6 через один), затем недавние живые
+  /// адреса других узлов; мёртвые — в самый конец, не больше 6 попыток.
+  static List<InternetAddress> candidates(List<InternetAddress> resolved) {
+    final v4 = resolved.where((a) => a.type == InternetAddressType.IPv4 && !isDead(a)).toList();
+    final v6 = resolved.where((a) => a.type == InternetAddressType.IPv6 && !isDead(a)).toList();
+    final out = <InternetAddress>[];
+    for (var i = 0; i < 3; i++) {
+      if (i < v4.length) out.add(v4[i]);
+      if (i < v6.length) out.add(v6[i]);
+    }
+    for (final a in _live.values.toList().reversed) {
+      if (out.length >= 5) break;
+      if (!out.any((o) => o.address == a.address)) out.add(a);
+    }
+    if (out.isEmpty) out.addAll(resolved.take(2)); // все мёртвые — всё равно пробуем
+    return out.take(6).toList();
+  }
+
+  @visibleForTesting
+  static void reset() {
+    _dead.clear();
+    _live.clear();
+  }
 }
 
 /// Соединение через SOCKS5 (без пароля) — к движку ByeDPI на 127.0.0.1.
@@ -554,20 +661,23 @@ abstract final class CtDoh {
 
 /// Адреса сайта для обхода: сначала DNS провайдера; зашифрованный DNS — если провайдер не ответил
 /// или отдал «заглушку» (0.0.0.0, 127.x, частные сети — так часто выглядит блокировка через DNS).
-Future<List<InternetAddress>> ctResolve(String host) async {
+Future<List<InternetAddress>> ctResolve(String host, {bool video = false}) async {
   final ip = InternetAddress.tryParse(host);
   if (ip != null) return [ip];
+  final doh = CtNoDpi.testDoh ?? CtPrefs.noDpiDoh.value;
   var sys = const <InternetAddress>[];
   try {
     sys = (await InternetAddress.lookup(host).timeout(const Duration(seconds: 4)))
-        .where((a) => a.type == InternetAddressType.IPv4 && !ctBogusIp(a))
+        .where((a) => (video || a.type == InternetAddressType.IPv4) && !ctBogusIp(a))
         .toList();
   } catch (_) {}
-  if (sys.isNotEmpty || !(CtNoDpi.testDoh ?? CtPrefs.noDpiDoh.value)) return sys;
+  // видеосервер: все адреса от провайдера мёртвые — добавим адреса из DoH (часто другие)
+  final allDead = video && sys.isNotEmpty && sys.every(CtVideoNodes.isDead);
+  if ((sys.isNotEmpty && !allDead) || !doh) return sys;
   try {
-    return await CtDoh.resolve(host);
+    return [...sys, ...await CtDoh.resolve(host)];
   } catch (_) {
-    return const [];
+    return sys;
   }
 }
 

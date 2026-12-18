@@ -112,6 +112,81 @@ void main() {
     }
   });
 
+  test('видеосерверы: мёртвые в конец, IPv4 и IPv6 через один, запасные — недавние живые', () {
+    CtVideoNodes.reset();
+    final a = InternetAddress('74.125.110.38'), b = InternetAddress('74.125.110.70');
+    final v6 = InternetAddress('2a00:1450:4010::6'), spare = InternetAddress('173.194.6.166');
+    CtVideoNodes.live(spare);
+    expect(CtVideoNodes.candidates([a, b, v6]).map((e) => e.address), [a.address, v6.address, b.address, spare.address]);
+    CtVideoNodes.dead(a);
+    expect(CtVideoNodes.candidates([a, b]).map((e) => e.address), [b.address, spare.address]);
+    CtVideoNodes.dead(b);
+    expect(CtVideoNodes.candidates([a, b]).map((e) => e.address), [spare.address]);
+    CtVideoNodes.dead(spare);
+    expect(CtVideoNodes.candidates([a, b]).map((e) => e.address), [a.address, b.address]); // все мёртвые — всё равно пробуем
+    expect(ctIsVideoHost('rr3---sn-4g5e6nsz.googlevideo.com'), isTrue);
+    expect(ctIsVideoHost('www.youtube.com'), isFalse);
+    expect(ctDpiStrategies.any((s) => s.id == 14), isFalse);
+    CtVideoNodes.reset();
+  });
+
+  test('видеосервер без адреса — подключаемся к недавнему живому адресу с тем же именем', () async {
+    CtVideoNodes.reset();
+    CtNoDpi.testTarget = (_) => true;
+    addTearDown(() {
+      CtNoDpi.testTarget = null;
+      CtVideoNodes.reset();
+    });
+    final srv = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    srv.listen((s) => s.listen((d) {
+          s.add(ascii.encode('ok'));
+          s.close();
+        }));
+    CtVideoNodes.live(InternetAddress.loopbackIPv4);
+    final p = CtDpiProxy(fixed: 3, allTargets: true);
+    await p.start();
+    final c = await Socket.connect('127.0.0.1', p.port!);
+    final reply = BytesBuilder();
+    final closed = Completer<void>();
+    c.listen(reply.add, onDone: closed.complete);
+    c.add(ascii.encode('CONNECT rr1---sn-nonexistent0.googlevideo.invalid.googlevideo.com:${srv.port} HTTP/1.1\r\n\r\n'));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    c.add(ascii.encode('hello')); // не TLS (≥5 байт) — проходит как есть
+    await closed.future.timeout(const Duration(seconds: 15));
+    c.destroy();
+    await p.stop();
+    await srv.close();
+    expect(ascii.decode(reply.toBytes()), startsWith('HTTP/1.1 200'));
+    expect(ascii.decode(reply.toBytes()), endsWith('ok'));
+  });
+
+  test('видеосервер молчит 7 с — соединение рвётся, адрес помечается мёртвым', () async {
+    CtVideoNodes.reset();
+    CtNoDpi.testTarget = (_) => true;
+    addTearDown(() {
+      CtNoDpi.testTarget = null;
+      CtVideoNodes.reset();
+    });
+    final srv = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    srv.listen((s) => s.listen((_) {})); // принимает и молчит
+    CtVideoNodes.live(InternetAddress.loopbackIPv4);
+    final p = CtDpiProxy(fixed: 3, allTargets: true);
+    await p.start();
+    final c = await Socket.connect('127.0.0.1', p.port!);
+    final closed = Completer<void>();
+    c.listen((_) {}, onDone: closed.complete, onError: (_) => closed.isCompleted ? null : closed.complete());
+    c.add(ascii.encode('CONNECT rr1---sn-nonexistent0.googlevideo.invalid.googlevideo.com:${srv.port} HTTP/1.1\r\n\r\n'));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    c.add(ascii.encode('hello'));
+    final sw = Stopwatch()..start();
+    await closed.future.timeout(const Duration(seconds: 15));
+    expect(sw.elapsed.inSeconds, lessThan(10));
+    expect(CtVideoNodes.isDead(InternetAddress.loopbackIPv4), isTrue);
+    c.destroy();
+    await p.stop();
+    await srv.close();
+  });
+
   test('ответ DoH (JSON): только IPv4 из записей A, наименьший TTL', () {
     final r = ctParseDohJson('{"Status":0,"Answer":['
         '{"name":"www.youtube.com.","type":5,"TTL":300,"data":"youtube-ui.l.google.com."},'

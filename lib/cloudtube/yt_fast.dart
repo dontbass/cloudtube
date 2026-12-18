@@ -363,6 +363,8 @@ class CtYtFast {
             if (f['audioQuality'] != null) 'audioQuality': '${f['audioQuality']}',
             // звуковая дорожка (оригинал / дубляж) — для выбора дорожки
             if (f['audioTrack'] is Map) 'audioTrack': f['audioTrack'],
+            // стабильная громкость YouTube (DRC)
+            if (f['isDrc'] == true) 'isDrc': true,
           }
     ];
     // HLS-мастер VISIONOS: дорожки дубляжа для меню «Звук» и их воспроизведение (ТВ)

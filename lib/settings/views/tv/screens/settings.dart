@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/backup_page.dart';
 import 'package:cloudtube/cloudtube/nodpi_settings.dart';
 import 'package:cloudtube/cloudtube/tv_link.dart';
 import 'package:cloudtube/cloudtube/connect.dart';
@@ -277,6 +278,13 @@ class TVSettingsScreen extends StatelessWidget {
                               : "",
                           onSelected: openManageServers);
                     }),
+                SettingsTile(
+                  title: 'Резервная копия',
+                  leading: const Icon(Icons.settings_backup_restore),
+                  description: 'Сохранить, перенести, восстановить',
+                  onSelected: (context) =>
+                      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CtBackupPage())),
+                ),
                 StatefulBuilder(
                   builder: (context, setLocal) => SettingsTile(
                     title: 'Обход замедления YouTube',
@@ -295,6 +303,18 @@ class TVSettingsScreen extends StatelessWidget {
                   description: 'После ролика — следующий из рекомендаций',
                   onSelected: (context) => cubit.setPlayRecommendedNext(!state.playRecommendedNext),
                   trailing: Switch(onChanged: (value) {}, value: state.playRecommendedNext),
+                ),
+                StatefulBuilder(
+                  builder: (context, setLocal) => SettingsTile(
+                    title: 'Стабильная громкость',
+                    leading: const Icon(Icons.graphic_eq),
+                    description: 'Звук YouTube с выровненной громкостью: тихие места громче, громкие тише. Есть не у всех роликов',
+                    onSelected: (context) async {
+                      await CtPrefs.stableVolume.set(!CtPrefs.stableVolume.value);
+                      setLocal(() {});
+                    },
+                    trailing: Switch(onChanged: (value) {}, value: CtPrefs.stableVolume.value),
+                  ),
                 ),
                 StatefulBuilder(
                   builder: (context, setLocal) => SettingsTile(

@@ -23,12 +23,24 @@ bool _originalTrack(AdaptiveFormat f) {
   return RegExp(r'original|оригинал', caseSensitive: false).hasMatch('${t['displayName'] ?? ''}');
 }
 
-/// Лучший звук для контейнера: оригинальная дорожка, затем наибольший битрейт.
+/// Звук со сжатым диапазоном (DRC, «стабильная громкость»): признак в адресе (xtags=…drc=1…).
+bool _drc(AdaptiveFormat f) {
+  try {
+    return Uri.decodeComponent(Uri.parse(f.url).queryParameters['xtags'] ?? '').contains('drc=1');
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Лучший звук для контейнера: оригинальная дорожка, обычный звук (не DRC — в файл кладём как
+/// у автора), затем наибольший битрейт.
 AdaptiveFormat? ctBestAudio(List<AdaptiveFormat> formats, {required bool mp4}) {
   final l = formats.where((f) => f.url.isNotEmpty && f.type.contains(mp4 ? 'audio/mp4' : 'audio/webm')).toList()
     ..sort((a, b) {
       final o = (_originalTrack(b) ? 1 : 0) - (_originalTrack(a) ? 1 : 0);
-      return o != 0 ? o : _num(b.bitrate).compareTo(_num(a.bitrate));
+      if (o != 0) return o;
+      final d = (_drc(a) ? 1 : 0) - (_drc(b) ? 1 : 0);
+      return d != 0 ? d : _num(b.bitrate).compareTo(_num(a.bitrate));
     });
   return l.firstOrNull;
 }

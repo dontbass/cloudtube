@@ -76,6 +76,32 @@ class SembastSqfDb extends IDbClient {
     return SembastSqfDb(db);
   }
 
+  /// Резервная копия: все записи указанных хранилищ как [ключ, значение] (lib/cloudtube/backup.dart).
+  Future<Map<String, List<List<Object?>>>> ctExportStores(List<String> names) async {
+    final out = <String, List<List<Object?>>>{};
+    for (final n in names) {
+      final recs = await StoreRef<Object, Object>(n).find(db);
+      out[n] = [for (final r in recs) [r.key, r.value]];
+    }
+    return out;
+  }
+
+  /// Восстановление: записи кладутся поверх существующих (одним махом). Возвращает их число.
+  Future<int> ctImportStores(Map<String, List<List<Object?>>> stores) async {
+    var n = 0;
+    await db.transaction((tx) async {
+      for (final e in stores.entries) {
+        final store = StoreRef<Object, Object>(e.key);
+        for (final kv in e.value) {
+          if (kv.length != 2 || kv[0] == null || kv[1] == null) continue;
+          await store.record(kv[0]!).put(tx, kv[1]!);
+          n++;
+        }
+      }
+    });
+    return n;
+  }
+
   static Future<SembastSqfDb> createInMemory() async {
     var factory = newDatabaseFactoryMemory();
     var db = await factory.openDatabase("${const Uuid().v4()}.db");

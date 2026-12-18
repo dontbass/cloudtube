@@ -100,6 +100,14 @@ abstract final class CtPrefs {
   /// ТВ: переключать частоту экрана под видео (50 Гц для эфирных каналов и т. п.).
   static final afr = _bool('ct-afr', true);
 
+  /// Стабильная громкость: звуковая дорожка YouTube со сжатым динамическим диапазоном (DRC) —
+  /// тихие места громче, громкие тише. Есть не у всех роликов.
+  static final stableVolume = _bool('ct-stable-volume', false);
+
+  /// Автоматическая резервная копия: раз в N дней (0 — выключена) и когда была последняя.
+  static final backupEvery = _int('ct-backup-every', 0, min: 0, max: 30);
+  static final backupLast = _int('ct-backup-last', 0, min: 0, max: 1 << 62);
+
   /// Обход замедления YouTube — номер стратегии (см. ctDpiStrategies в nodpi.dart), 0 — выключен.
   /// Отдельно для Wi-Fi/проводной сети и для мобильной: у них разные фильтры.
   static final noDpi = _int('ct-nodpi', 0, min: 0, max: 99);

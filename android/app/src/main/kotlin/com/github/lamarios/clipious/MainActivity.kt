@@ -57,6 +57,29 @@ class MainActivity : AudioServiceActivity() {
         super.configureFlutterEngine(flutterEngine)
         callbackHelper.configureFlutterEngine(flutterEngine)
 
+        // CloudTube: резервная копия — сохранить/открыть файл через системный выбор места (SAF)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cloudtube/files").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "backupDir" -> result.success((getExternalFilesDir("backups") ?: File(filesDir, "backups")).absolutePath)
+                "save" -> {
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/gzip"
+                        putExtra(Intent.EXTRA_TITLE, call.argument<String>("name") ?: "cloudtube-backup.json.gz")
+                    }
+                    ctFileStart(intent, CT_REQ_SAVE, call.argument<String>("path"), result)
+                }
+                "open" -> {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "*/*"
+                    }
+                    ctFileStart(intent, CT_REQ_OPEN, null, result)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         // CloudTube: обход замедления YouTube — плеер (ExoPlayer, HttpURLConnection) к доменам
         // YouTube идёт через локальный прокси приложения (lib/cloudtube/nodpi.dart)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cloudtube/net").setMethodCallHandler { call, result ->
@@ -162,6 +185,58 @@ class MainActivity : AudioServiceActivity() {
         } catch (e: Exception) {
             "other"
         }
+    }
+
+    private val CT_REQ_SAVE = 7301
+    private val CT_REQ_OPEN = 7302
+    private var ctFileResult: MethodChannel.Result? = null
+    private var ctFilePath: String? = null
+
+    private fun ctFileStart(intent: Intent, code: Int, path: String?, result: MethodChannel.Result) {
+        if (intent.resolveActivity(packageManager) == null) {
+            // на части ТВ нет системного окна выбора файлов
+            result.error("nosaf", "нет выбора файлов", null)
+            return
+        }
+        ctFileResult?.success(null)
+        ctFileResult = result
+        ctFilePath = path
+        try {
+            startActivityForResult(intent, code)
+        } catch (e: Exception) {
+            ctFileResult = null
+            result.error("nosaf", e.message, null)
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != CT_REQ_SAVE && requestCode != CT_REQ_OPEN) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val result = ctFileResult ?: return
+        ctFileResult = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            result.success(if (requestCode == CT_REQ_SAVE) false else null)
+            return
+        }
+        Thread {
+            try {
+                if (requestCode == CT_REQ_SAVE) {
+                    contentResolver.openOutputStream(uri, "wt")!!.use { out ->
+                        File(ctFilePath!!).inputStream().use { it.copyTo(out) }
+                    }
+                    runOnUiThread { result.success(true) }
+                } else {
+                    val f = File(cacheDir, "restore-${System.currentTimeMillis()}.bin")
+                    contentResolver.openInputStream(uri)!!.use { inp -> f.outputStream().use { inp.copyTo(it) } }
+                    runOnUiThread { result.success(f.absolutePath) }
+                }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("io", e.message, null) }
+            }
+        }.start()
     }
 
     private var ctBaseSelector: ProxySelector? = null

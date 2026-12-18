@@ -1,7 +1,6 @@
 import 'package:logging/logging.dart';
 import 'package:youtube_explode_dart/js_challenge.dart';
 
-import 'direct.dart' show ctYtRefreshToken;
 import 'net.dart';
 import 'trace.dart';
 import 'yt_account.dart';

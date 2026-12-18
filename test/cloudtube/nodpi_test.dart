@@ -151,7 +151,7 @@ void main() {
     c.listen(reply.add, onDone: closed.complete);
     c.add(ascii.encode('CONNECT rr1---sn-nonexistent0.googlevideo.invalid.googlevideo.com:${srv.port} HTTP/1.1\r\n\r\n'));
     await Future<void>.delayed(const Duration(milliseconds: 300));
-    c.add(ascii.encode('hi'));
+    c.add(ascii.encode('hello')); // не TLS (≥5 байт) — проходит как есть
     await closed.future.timeout(const Duration(seconds: 15));
     c.destroy();
     await p.stop();

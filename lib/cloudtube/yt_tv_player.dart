@@ -10,117 +10,130 @@ import 'yt_js.dart';
 
 final _log = Logger('CtYtTvPlayer');
 
-/// Видео от имени аккаунта — как в SmartTube: запрос «player» клиента YouTube для ТВ (TVHTML5)
-/// с токеном входа «кодом». На такой запрос YouTube не требует проверки «я не бот».
-/// Ссылки этого клиента зашифрованы (подпись и параметр n) — их расшифровывает
-/// решатель yt-dlp во встроенном браузере ([CtWebViewEjsSolver]).
+/// Видео так же, как в SmartTube (MediaServiceCore, клиент TV_DOWNGRADED): запрос «player»
+/// старой версии приложения YouTube для ТВ (TVHTML5 5.x, старый Cobalt). Он отдаёт обычные
+/// ссылки на потоки (без SABR), принимает вход в аккаунт, и YouTube не требует для него
+/// проверки «я не бот». Ссылки зашифрованы (подпись и n) — их расшифровывает решатель yt-dlp
+/// во встроенном браузере на скрипте плеера ТВ (tv-player-es6) со страницы youtube.com/tv.
+/// Проверено с сервера сборки: ссылки расшифрованы, поток отдаётся (200).
 abstract final class CtYtTvPlayer {
+  static const _version = '5.20260901';
+  static const _ua = 'Mozilla/5.0 (DirectFB; Linux x86_64) Cobalt/4.13031-qa (unlike Gecko) Starboard/1';
+
+  /// Для страницы youtube.com/tv — как у SmartTube (Fire TV): с ним страница отдаёт адрес плеера ТВ.
+  static const _pageUa = 'Mozilla/5.0 (Linux armeabi-v7a; Android 7.1.2; Fire OS 6.0) Cobalt/22.lts.3.306369-gold '
+      '(unlike Gecko) v8/8.8.278.8-jit gles Starboard/13, Amazon_ATV_mediatek8695_2019/NS6294 (Amazon, AFTMM, Wireless) '
+      'com.amazon.firetv.youtube/22.3.r2.v66.0';
+
   static final _solver = CtWebViewEjsSolver();
 
-  static String? _playerUrl;
-  static int? _sts;
-  static String? _version;
-  static DateTime _playerAt = DateTime(2000);
+  /// Обычные клиенты упёрлись в проверку «я не бот» — дальше сразу этот путь (как SmartTube
+  /// запоминает удачного клиента), пока он сам не откажет.
+  static bool preferred = false;
 
-  /// Скрипт плеера именно ТВ-приложения (tv-player-ias), его signatureTimestamp и текущая версия
-  /// клиента — со страницы youtube.com/tv (обновляются раз в 6 часов). С чужим скриптом или
-  /// устаревшей версией YouTube отвечает «Необходимо перезагрузить страницу».
+  static String? _playerUrl, _visitor;
+  static int? _sts;
+  static DateTime _at = DateTime(2000);
+
+  /// Скрипт плеера ТВ, его signatureTimestamp и visitorData — со страницы youtube.com/tv (раз в 6 часов).
   static Future<(String, int, String?)> _player() async {
-    final url = _playerUrl, sts = _sts;
-    if (url != null && sts != null && DateTime.now().difference(_playerAt) < const Duration(hours: 6)) {
-      return (url, sts, _version);
+    if (_playerUrl != null && _sts != null && DateTime.now().difference(_at) < const Duration(hours: 6)) {
+      return (_playerUrl!, _sts!, _visitor);
     }
-    String? u, ver;
-    try {
-      final tv = await ctHttp.get(Uri.parse('https://www.youtube.com/tv'),
-          headers: {'User-Agent': CtYtAccount.tvUserAgent, 'Accept-Language': 'ru'});
-      ver = RegExp(r'"INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)"').firstMatch(tv.body)?.group(1);
-      final p = RegExp(r'(/s/player/[0-9a-zA-Z_-]+/[^"\s]*?tv-player[^"\s]*?\.js)').firstMatch(tv.body.replaceAll(r'\/', '/'));
-      if (p != null) u = 'https://www.youtube.com${p.group(1)}';
-    } catch (e) {
-      CtTrace.mark('адаптер: страница youtube.com/tv не получена: $e');
-    }
-    if (u == null) {
-      final api = await ctHttp.get(Uri.parse('https://www.youtube.com/iframe_api'));
-      final m = RegExp(r'player\\?/([0-9a-zA-Z_-]{6,})\\?/').firstMatch(api.body);
-      if (m == null) throw Exception('не найден адрес плеера YouTube');
-      u = 'https://www.youtube.com/s/player/${m.group(1)}/tv-player-ias.vflset/tv-player-ias.js';
-    }
+    final tv = await ctHttp.get(Uri.parse('https://www.youtube.com/tv'), headers: {'User-Agent': _pageUa});
+    final body = tv.body;
+    var u = RegExp(r'"player_url":"(.*?)"').firstMatch(body)?.group(1)?.replaceAll(r'\/', '/');
+    if (u == null || u.isEmpty) throw Exception('на странице youtube.com/tv нет адреса плеера');
+    if (u.startsWith('/')) u = 'https://www.youtube.com$u';
+    final visitor = RegExp(r'"visitorData":"(.*?)"').firstMatch(body)?.group(1);
     final js = await ctHttp.get(Uri.parse(u));
-    final s = RegExp(r'(?:signatureTimestamp|sts)\s*:\s*(\d{5})').firstMatch(js.body);
-    if (s == null) throw Exception('не найден signatureTimestamp в $u');
+    final s = RegExp(r'signatureTimestamp:(\d+)').firstMatch(js.body)?.group(1);
+    if (s == null) throw Exception('в плеере ТВ нет signatureTimestamp');
     _playerUrl = u;
-    _sts = int.parse(s.group(1)!);
-    _version = ver;
-    _playerAt = DateTime.now();
-    CtTrace.mark('адаптер: плеер ТВ ${u.split('/s/player/').last}, sts ${_sts}, версия ${ver ?? 'по умолчанию'}');
-    return (u, _sts!, ver);
+    _sts = int.parse(s);
+    _visitor = visitor;
+    _at = DateTime.now();
+    CtTrace.mark('адаптер: плеер ТВ ${u.split('/s/player/').last}, sts $_sts');
+    return (u, _sts!, visitor);
   }
 
-  static Future<Map<String, dynamic>> _anon(Map<String, dynamic> body, String ver) async {
-    final r = await ctHttp.post(Uri.parse('https://www.youtube.com/youtubei/v1/player?prettyPrint=false'),
+  static Future<Map<String, dynamic>> _request(String id, int sts, String? visitor, String? token) async {
+    final r = await ctHttp.post(Uri.parse('https://www.youtube.com/youtubei/v1/player'),
         headers: {
           'Content-Type': 'application/json',
-          'User-Agent': CtYtAccount.tvUserAgent,
+          'User-Agent': _ua,
           'X-Youtube-Client-Name': '7',
-          'X-Youtube-Client-Version': ver,
+          'X-Youtube-Client-Version': _version,
           'Origin': 'https://www.youtube.com',
           'Referer': 'https://www.youtube.com/tv',
+          if (visitor != null) 'X-Goog-Visitor-Id': visitor,
+          if (token != null) 'Authorization': 'Bearer $token',
         },
         body: jsonEncode({
           'context': {
             'client': {
               'clientName': 'TVHTML5',
-              'clientVersion': ver,
-              'userAgent': CtYtAccount.tvUserAgent,
-              'hl': 'ru',
-              'gl': 'RU',
-            }
+              'clientVersion': _version,
+              'clientScreen': 'WATCH',
+              'userAgent': _ua,
+              'acceptLanguage': 'ru',
+              'acceptRegion': 'RU',
+              'utcOffsetMinutes': '${DateTime.now().timeZoneOffset.inMinutes}',
+              if (visitor != null) 'visitorData': visitor,
+            },
+            'user': {'enableSafetyMode': false, 'lockedSafetyMode': false},
           },
-          ...body,
+          'playbackContext': {
+            'contentPlaybackContext': {
+              'html5Preference': 'HTML5_PREF_WANTS',
+              'lactMilliseconds': 60000,
+              'isInlinePlaybackNoAd': true,
+              'signatureTimestamp': sts,
+            },
+            'devicePlaybackCapabilities': {'supportsVp9Encoding': true, 'supportXhr': false},
+          },
+          'racyCheckOk': true,
+          'contentCheckOk': true,
+          'videoId': id,
         }));
     return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
   }
 
   /// Ответ «player» с готовыми (расшифрованными) ссылками или null.
   static Future<Map<String, dynamic>?> player(String id) async {
-    final refresh = ctYtRefreshToken;
-    final signed = refresh != null && refresh.isNotEmpty;
-    if (!signed) CtTrace.mark('адаптер: вход в аккаунт YouTube не выполнен — клиент ТВ без входа');
     try {
-      final (playerUrl, sts, ver) = await _player();
-      final body = {
-        'videoId': id,
-        'contentCheckOk': true,
-        'racyCheckOk': true,
-        'playbackContext': {
-          'contentPlaybackContext': {'html5Preference': 'HTML5_PREF_WANTS', 'signatureTimestamp': sts}
-        },
-      };
+      final (playerUrl, sts, visitor) = await _player();
+      final refresh = ctYtRefreshToken;
       Map<String, dynamic>? r;
-      if (signed) {
-        CtTrace.mark('адаптер: клиент ТВ со входом в аккаунт (как SmartTube)');
-        r = await CtYtAccount.innertube(refresh, 'player', body, clientVersion: ver);
-        final ps = r['playabilityStatus'] as Map?;
-        CtTrace.mark('адаптер: ТВ со входом — ${ps?['status']} ${ps?['reason'] ?? ''}');
-        if (ps?['status'] != 'OK') r = null;
+      // как в SmartTube: со входом в аккаунт, если он есть; иначе (или если не помог) — без входа
+      if (refresh != null && refresh.isNotEmpty) {
+        try {
+          r = await _request(id, sts, visitor, await CtYtAccount.accessToken(refresh));
+          final ps = r['playabilityStatus'] as Map?;
+          CtTrace.mark('адаптер: ТВ (как SmartTube) со входом — ${ps?['status']} ${ps?['reason'] ?? ''}');
+          if (ps?['status'] != 'OK') r = null;
+        } catch (e) {
+          CtTrace.mark('адаптер: ТВ со входом — ошибка: ${'$e'.split('\n').first}');
+          r = null;
+        }
       }
-      // без входа (или вход не помог): тот же клиент ТВ анонимно — его YouTube тоже часто пускает
       if (r == null) {
-        r = await _anon(body, ver ?? CtYtAccount.tvClientVersion);
+        r = await _request(id, sts, visitor, null);
         final ps = r['playabilityStatus'] as Map?;
-        CtTrace.mark('адаптер: ТВ без входа — ${ps?['status']} ${ps?['reason'] ?? ''}');
+        CtTrace.mark('адаптер: ТВ (как SmartTube) без входа — ${ps?['status']} ${ps?['reason'] ?? ''}');
       }
-      final st = (r['playabilityStatus'] as Map?)?['status'];
       final sd = r['streamingData'] as Map?;
-      if (st != 'OK' || sd == null) return null;
+      if ((r['playabilityStatus'] as Map?)?['status'] != 'OK' || sd == null) {
+        preferred = false;
+        return null;
+      }
 
       final all = [
         for (final k in const ['formats', 'adaptiveFormats'])
           for (final f in (sd[k] as List?) ?? const [])
             if (f is Map) f
       ];
-      // разбор: прямые ссылки или signatureCipher (s — зашифрованная подпись, sp — имя параметра)
+      // signatureCipher: s — зашифрованная подпись, sp — имя параметра; n — в самой ссылке
       final sigs = <String>{}, ns = <String>{};
       for (final f in all) {
         final c = f['signatureCipher'] ?? f['cipher'];
@@ -146,10 +159,12 @@ abstract final class CtYtTvPlayer {
       var ok = 0;
       for (final f in all) {
         final u = f['url'];
-        if (u is! String) continue;
-        var uri = Uri.parse(u);
-        final qp = Map<String, String>.from(uri.queryParameters);
         final s = f.remove('_s'), sp = f.remove('_sp');
+        f.remove('signatureCipher');
+        f.remove('cipher');
+        if (u is! String) continue;
+        final uri = Uri.parse(u);
+        final qp = Map<String, String>.from(uri.queryParameters);
         if (s is String) {
           final d = solved[s];
           if (d == null) {
@@ -160,18 +175,16 @@ abstract final class CtYtTvPlayer {
         }
         final n = qp['n'];
         if (n != null && solved[n] != null) qp['n'] = solved[n]!;
-        uri = uri.replace(queryParameters: qp);
-        f['url'] = uri.toString();
-        f.remove('signatureCipher');
-        f.remove('cipher');
+        f['url'] = uri.replace(queryParameters: qp).toString();
         ok++;
       }
-      CtTrace.mark('адаптер: клиент ТВ — ссылок ${all.length}, расшифровано $ok '
-          '(подписей ${sigs.length}, n ${ns.length})');
+      CtTrace.mark('адаптер: ТВ — ссылок ${all.length}, готово $ok (подписей ${sigs.length}, n ${ns.length})');
+      preferred = ok > 0;
       return ok == 0 ? null : r;
     } catch (e) {
-      CtTrace.mark('адаптер: клиент ТВ — ошибка: ${'$e'.split('\n').first}');
+      CtTrace.mark('адаптер: ТВ — ошибка: ${'$e'.split('\n').first}');
       _log.warning('tv player $id: $e');
+      preferred = false;
       return null;
     }
   }

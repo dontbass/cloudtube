@@ -242,27 +242,30 @@ class CtYtFast {
   static Future<Map<String, dynamic>?> video(String id) async {
     final sw = Stopwatch()..start();
     CtTrace.mark('адаптер: запросы к YouTube');
+    // обычные клиенты уже упирались в «я не бот» — сразу клиент ТВ (как SmartTube помнит удачного)
+    final tvFirst = CtYtTvPlayer.preferred ? await CtYtTvPlayer.player(id) : null;
+    final skip = tvFirst != null;
     // iOS иногда отвечает без HLS-мастера, если запрос привязан к visitorData, — тогда
     // повторяем без него (так делает Stream Tube); раньше в этом случае шёл медленный запасной путь
-    final iosF = player(id, yt.YoutubeApiClient.ios).then((r) async {
-      if (r == null || (r['streamingData'] as Map?)?['hlsManifestUrl'] != null) return r;
+    final iosF = (skip ? Future<Map<String, dynamic>?>.value(null) : player(id, yt.YoutubeApiClient.ios)).then((r) async {
+      if (skip || r == null || (r['streamingData'] as Map?)?['hlsManifestUrl'] != null) return r;
       CtTrace.mark('адаптер: iOS без HLS — повтор без visitorData');
       return await player(id, yt.YoutubeApiClient.ios, visitor: false) ?? r;
     }).catchError((e) {
       _log.info('ios $id: $e');
       return null;
     });
-    final vrF = player(id, yt.YoutubeApiClient.androidVr).catchError((e) {
+    final vrF = (skip ? Future<Map<String, dynamic>?>.value(null) : player(id, yt.YoutubeApiClient.androidVr)).catchError((e) {
       _log.info('vr $id: $e');
       return null;
     });
     // третий клиент — ANDROID: если VR откажет (бывает на отдельных роликах), поток со звуком возьмём у него
-    final anF = player(id, yt.YoutubeApiClient.androidSdkless).catchError((e) {
+    final anF = (skip ? Future<Map<String, dynamic>?>.value(null) : player(id, yt.YoutubeApiClient.androidSdkless)).catchError((e) {
       _log.info('android $id: $e');
       return null;
     });
     unawaited(anF.then((_) {}, onError: (_) {}));
-    final visF = playerVision(id).catchError((e) {
+    final visF = (skip ? Future<Map<String, dynamic>?>.value(null) : playerVision(id)).catchError((e) {
       _log.info('visionos $id: $e');
       return null;
     });
@@ -294,7 +297,7 @@ class CtYtFast {
     CtTrace.mark('адаптер: player VISIONOS ${vis != null ? 'ok' : 'нет'}');
     // все отказали (обычно «подтвердите, что вы не бот») — со входом в аккаунт: клиент ТВ, как SmartTube
     if (ios == null && vis == null && (vr == null || ((vr['streamingData'] as Map?)?['adaptiveFormats'] as List?)?.isEmpty != false)) {
-      final tv = await CtYtTvPlayer.player(id);
+      final tv = tvFirst ?? await CtYtTvPlayer.player(id);
       if (tv != null) vr = tv;
     }
     final base = ios ?? vis ?? vr;

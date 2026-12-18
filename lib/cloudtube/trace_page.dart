@@ -99,7 +99,7 @@ class _CtTracePageState extends State<CtTracePage> {
   void _showQr(BuildContext context) {
     final header = 'CloudTube ${_version.isEmpty ? '' : _version} · ${_device.isEmpty ? 'ТВ' : _device}'
         ' · вывод: ${RiverSurface.direct ? 'SurfaceView' : 'текстура'}';
-    final pages = ctTracePages(CtTrace.lines, header);
+    final pages = ctTracePages(CtTrace.lastSession, header);
     showDialog<void>(context: context, builder: (_) => _QrPages(pages: pages));
   }
 }

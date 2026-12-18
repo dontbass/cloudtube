@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'net.dart';
 import 'dart:convert';
 
@@ -243,6 +244,7 @@ class _CtDirect {
 
   Future<Map<String, dynamic>> _video0(String id) async {
     CtTrace.mark('адаптер: начало');
+    unawaited(_ctTraceNet());
     // быстрый путь: сразу «player» без страницы просмотра (как NewPipe/LibreTube)
     try {
       final f = await CtYtFast.video(id);
@@ -747,4 +749,17 @@ class _CtDirect {
 
   String _short(int n) =>
       n >= 1000000 ? '${(n / 1000000).toStringAsFixed(1)}M' : n >= 1000 ? '${(n / 1000).toStringAsFixed(1)}K' : '$n';
+}
+
+/// В журнал: через какие адреса (IPv4/IPv6) идут запросы к YouTube — от адреса зависит,
+/// просит ли YouTube «подтвердить, что вы не бот».
+Future<void> _ctTraceNet() async {
+  try {
+    final a = await InternetAddress.lookup('youtubei.googleapis.com').timeout(const Duration(seconds: 3));
+    final v6 = a.where((e) => e.type == InternetAddressType.IPv6).length;
+    final v4 = a.length - v6;
+    CtTrace.mark('сеть: youtubei → ${a.isEmpty ? 'нет адресов' : '${a.first.type == InternetAddressType.IPv6 ? 'первым IPv6' : 'первым IPv4'} (v4: $v4, v6: $v6)'}');
+  } catch (e) {
+    CtTrace.mark('сеть: адрес youtubei не получен: $e');
+  }
 }

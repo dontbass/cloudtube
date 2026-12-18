@@ -31,8 +31,30 @@ class CtTrace {
     _log.fine(what);
   }
 
-  /// Предупреждения и ошибки всего приложения (из общего журнала).
-  static void note(String what) => _add('⚠ $what');
+  /// Предупреждения и ошибки всего приложения (из общего журнала): только первая строка
+  /// (у ошибок YoutubeExplode следом идёт длинная справка), не длиннее 220 знаков.
+  static void note(String what) {
+    final parts = what.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
+    // строка «Reason: …» — самая полезная в ошибках YouTube, её сохраняем
+    final reason = parts.where((l) => l.startsWith('Reason:')).firstOrNull;
+    var line = parts.isEmpty ? what : parts.first;
+    if (reason != null && !line.contains(reason)) line = '$line | $reason';
+    if (line.length > 220) line = '${line.substring(0, 220)}…';
+    // одинаковые подряд (повторы клиента) — одной строкой
+    if (_lines.isNotEmpty && _lines.last.endsWith('⚠ $line')) return;
+    _add('⚠ $line');
+  }
+
+  /// События последнего открытого видео (с последней отметки «━━»), а если их мало — и предыдущего.
+  static List<String> get lastSession {
+    var i = _lines.lastIndexWhere((l) => l.contains('━━'));
+    if (i < 0) return lines;
+    if (_lines.length - i < 8) {
+      final j = _lines.sublist(0, i).lastIndexWhere((l) => l.contains('━━'));
+      if (j >= 0) i = j;
+    }
+    return List.unmodifiable(_lines.sublist(i));
+  }
 
   static List<String> get lines => List.unmodifiable(_lines);
 

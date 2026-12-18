@@ -1,3 +1,5 @@
+import 'package:cloudtube/cloudtube/direct.dart' show ctDirectActive;
+import 'package:cloudtube/cloudtube/nodpi.dart';
 import 'package:cloudtube/cloudtube/trace.dart';
 import 'package:cloudtube/cloudtube/theme.dart';
 import 'package:auto_route/auto_route.dart';
@@ -42,7 +44,8 @@ class TvVideoItem extends StatelessWidget {
       onSelect!(context, e);
     } else if (!(video.isUpcoming ?? false)) {
       // как в YouTube на ТВ: выбор ролика сразу запускает просмотр
-      CtTrace.start('ТВ: открываю ${e.videoId}');
+      CtTrace.start('ТВ: открываю ${e.videoId} · источник: ${ctDirectActive ? 'YouTube напрямую' : 'свой сервер'}'
+          ' · обход: ${CtNoDpi.mode == 0 ? 'выкл' : ctDpiStrategy(CtNoDpi.mode).title}');
       AutoRouter.of(context).push(TvPlayerRoute(videos: [e]));
     }
   }

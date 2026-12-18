@@ -12,7 +12,11 @@ HistoryVideoCache _$HistoryVideoCacheFromJson(Map<String, dynamic> json) =>
       json['title'] as String,
       json['author'] as String?,
       json['thumbnail'] as String,
-    )..created = DateTime.parse(json['created'] as String);
+    )
+      ..created = DateTime.parse(json['created'] as String)
+      ..watched = json['watched'] == null
+          ? null
+          : DateTime.parse(json['watched'] as String);
 
 Map<String, dynamic> _$HistoryVideoCacheToJson(HistoryVideoCache instance) =>
     <String, dynamic>{
@@ -20,5 +24,6 @@ Map<String, dynamic> _$HistoryVideoCacheToJson(HistoryVideoCache instance) =>
       'author': instance.author,
       'videoId': instance.videoId,
       'created': instance.created.toIso8601String(),
+      'watched': instance.watched?.toIso8601String(),
       'thumbnail': instance.thumbnail,
     };

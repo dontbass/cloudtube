@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/history_days.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:cloudtube/l10n/generated/app_localizations.dart';
@@ -37,6 +38,9 @@ class HistoryView extends StatelessWidget {
           builder: (context, state) {
         var listCubit = context.read<ItemListCubit<String>>();
         var historyCubit = context.read<HistoryCubit>();
+        // заголовки дней: «Сегодня», «Вчера», «3 декабря»
+        final days = ctHistoryDayHeaders(
+            state.items, (id) => db.getHistoryVideoByVideoId(id)?.watched, DateTime.now());
         return Stack(
           children: [
             state.error != ItemListErrors.none
@@ -72,7 +76,17 @@ class HistoryView extends StatelessWidget {
                                       : 0),
                               child: index >= state.items.length
                                   ? const CompactVideoPlaceHolder()
-                                  : SwipeActionCell(
+                                  : Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                      if (days[index] != null)
+                                        Padding(
+                                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                                          child: Text(days[index]!,
+                                              style: Theme.of(context).textTheme.titleMedium
+                                                  ?.copyWith(fontWeight: FontWeight.w700)),
+                                        ),
+                                      SwipeActionCell(
                                       key: ValueKey(state.items[index]),
                                       trailingActions: [
                                         SwipeAction(
@@ -91,6 +105,7 @@ class HistoryView extends StatelessWidget {
                                         key: ValueKey(state.items[index]),
                                         videoId: state.items[index],
                                       )),
+                                    ]),
                             ),
                           ),
                         ),

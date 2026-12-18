@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/history_days.dart';
 import 'package:cloudtube/cloudtube/chapters.dart';
 import '../../cloudtube/sponsor_toast.dart';
 import '../../cloudtube/up_next.dart';
@@ -300,6 +301,12 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
       await db.saveProgress(progress);
 
       if (progress.progress > 0.1) {
+        // дата просмотра — для разбивки истории по дням
+        final cur = state.currentlyPlaying;
+        if (cur != null) {
+          EasyThrottle.throttle('ct-history-day-${progress.videoId}', const Duration(minutes: 30),
+              () => ctTouchHistory(cur));
+        }
         EasyThrottle.throttle('invidious-progress-sync-${progress.videoId}',
             const Duration(minutes: 10), () async {
           if (await service.isLoggedIn()) {

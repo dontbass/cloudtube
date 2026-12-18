@@ -16,6 +16,9 @@ class HistoryVideoCache {
   String videoId;
   DateTime created = DateTime.now();
 
+  /// Когда смотрели последний раз (CloudTube; у старых записей нет) — для истории по дням.
+  DateTime? watched;
+
   String thumbnail;
 
   HistoryVideoCache(this.videoId, this.title, this.author, this.thumbnail);

@@ -17,7 +17,7 @@ jobs:
         continue-on-error: true
       - run: flutter gen-l10n
       - run: cc -D_DEFAULT_SOURCE -Ithird_party/byedpi -std=c99 -O2 -o /tmp/ciadpi third_party/byedpi/{packets,main,conev,proxy,desync,mpool,extend}.c
-      - run: flutter test test/live/nodpi2_live_test.dart --reporter expanded
+      - run: flutter test test/live/drc_live_test.dart --reporter expanded
         env:
           CT_CIADPI: /tmp/ciadpi
   apk:

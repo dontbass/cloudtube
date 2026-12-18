@@ -67,16 +67,17 @@ class _CtNoDpiPageState extends State<CtNoDpiPage> {
     final cur = CtNoDpi.mode;
     final net = CtNoDpi.cellular ? 'мобильной сети' : 'Wi-Fi и проводной сети';
     return Scaffold(
-      appBar: AppBar(title: const Text('Обход замедления YouTube')),
+      appBar: AppBar(title: const Text('Обход замедления YouTube (эксперимент)')),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
             child: Text(
-                'Без VPN: приложение прячет от провайдера, что соединение идёт к YouTube. Стратегия запоминается '
-                'отдельно для Wi-Fi/провода и для мобильной сети. Сейчас — для $net. Не поможет, если YouTube '
-                'заблокирован по адресам или у мобильного оператора белые списки.',
+                'Экспериментально. Без VPN: приложение прячет от провайдера, что соединение идёт к YouTube. '
+                'Помогает не во всех сетях: если YouTube заблокирован по адресам или у мобильного оператора '
+                'белые списки, никакая стратегия не сработает. Стратегия запоминается отдельно для Wi-Fi/провода '
+                'и для мобильной сети. Сейчас — для $net.',
                 style: t.bodyMedium),
           ),
           Padding(
@@ -121,6 +122,17 @@ class _CtNoDpiPageState extends State<CtNoDpiPage> {
                   ),
               ]),
             ),
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainer, borderRadius: BorderRadius.circular(12)),
+            child: Text(
+                'Проверка не нашла стратегию? Нужен VPN. Чтобы не гнать через него весь трафик, включите в приложении '
+                'VPN (Hiddify, v2rayNG, AmneziaVPN и др.) раздельное туннелирование — «только выбранные приложения» — '
+                'и отметьте CloudTube. Обход здесь тогда выключите.',
+                style: t.bodySmall),
+          ),
           SwitchListTile(
             value: CtPrefs.noDpiDoh.value,
             onChanged: (v) async {

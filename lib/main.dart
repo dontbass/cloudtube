@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/frame_stats.dart';
 import 'package:river_player/river_player.dart' show RiverSurface;
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:cloudtube/cloudtube/trace.dart';
@@ -173,6 +174,8 @@ Future<void> main(List<String> args) async {
   ctLoadQuality(tv: isTv);
   await ctSponsorDefaults();
   WidgetsBinding.instance.addPostFrameCallback((_) => CtPerf.firstFrame());
+  // ТВ: плавность интерфейса — в журнал воспроизведения
+  if (isTv) CtFrameStats.start();
   // уборка разросшихся записей базы — после запуска, чтобы не задерживать его
   // автоматическая резервная копия, если подошёл срок — после запуска, не задерживая его
   Future.delayed(const Duration(seconds: 30), CtBackup.autoIfDue);

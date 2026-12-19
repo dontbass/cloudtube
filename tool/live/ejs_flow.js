@@ -12,8 +12,16 @@ const UA = 'Mozilla/5.0 (DirectFB; Linux x86_64) Cobalt/4.13031-qa (unlike Gecko
   const visitor = (/"visitorData":"(.*?)"/.exec(tv) || [])[1];
   const player = await (await fetch(pu)).text();
   const sts = +/signatureTimestamp:(\d+)/.exec(player)[1];
-  const prep = new Function('player', 'url', `try { const out = jsc({type: 'player', player: player, requests: [{type: 'n', challenges: ['AAAAAAAAAAAAAAAA']}], output_preprocessed: true}); if (!out || !out.preprocessed_player) return "ERR нет: " + JSON.stringify(out).slice(0, 200); globalThis.__ctPP[url] = out.preprocessed_player; return "ok"; } catch (e) { return "ERR " + (e && e.stack || e); }`);
-  let t = Date.now(); console.log('prepare:', prep(player, pu), (Date.now() - t) + ' ms', 'pp size', (globalThis.__ctPP[pu] || '').length);
+  let t = Date.now();
+  const out = jsc({type: 'player', player: player, requests: [], output_preprocessed: true});
+  console.log('prepare (разбор):', (Date.now() - t) + ' ms', 'pp size', out.preprocessed_player.length);
+  // как в приложении: разобранный плеер «из файла» → функции собираются один раз
+  fs.writeFileSync('/tmp/pp.js', 'globalThis.__ctPPsrc = ' + JSON.stringify(out.preprocessed_player) + ';');
+  t = Date.now();
+  (0, eval)(fs.readFileSync('/tmp/pp.js', 'utf8'));
+  const fn = {n: null, sig: null};
+  Function("_result", globalThis.__ctPPsrc)(fn);
+  console.log('compile once (из файла):', (Date.now() - t) + ' ms', 'n:', typeof fn.n, 'sig:', typeof fn.sig);
   const r = await (await fetch('https://www.youtube.com/youtubei/v1/player', {method: 'POST', headers: {'Content-Type': 'application/json', 'User-Agent': UA, 'X-Youtube-Client-Name': '7', 'X-Youtube-Client-Version': '5.20260901', 'X-Goog-Visitor-Id': visitor},
     body: JSON.stringify({context: {client: {clientName: 'TVHTML5', clientVersion: '5.20260901', clientScreen: 'WATCH', userAgent: UA, acceptLanguage: 'ru', acceptRegion: 'RU', utcOffsetMinutes: '180', visitorData: visitor}, user: {enableSafetyMode: false, lockedSafetyMode: false}}, playbackContext: {contentPlaybackContext: {html5Preference: 'HTML5_PREF_WANTS', lactMilliseconds: 60000, isInlinePlaybackNoAd: true, signatureTimestamp: sts}, devicePlaybackCapabilities: {supportsVp9Encoding: true, supportXhr: false}}, racyCheckOk: true, contentCheckOk: true, videoId: 'dQw4w9WgXcQ'})})).json();
   console.log('player:', r.playabilityStatus && r.playabilityStatus.status, r.playabilityStatus && r.playabilityStatus.reason || '');
@@ -22,14 +30,12 @@ const UA = 'Mozilla/5.0 (DirectFB; Linux x86_64) Cobalt/4.13031-qa (unlike Gecko
   const fmts = r.streamingData.adaptiveFormats;
   const q = new URLSearchParams(fmts[0].signatureCipher);
   const s = q.get('s'), url = new URL(q.get('url')), n = url.searchParams.get('n');
-  const solve = new Function('url', 'reqs', `try { const pp = globalThis.__ctPP[url]; if (!pp) return "ERR плеер не разобран"; const r = jsc({type: 'preprocessed', preprocessed_player: pp, requests: reqs}); return JSON.stringify(r); } catch (e) { return "ERR " + (e && e.stack || e); }`);
   for (const round of [1, 2, 3]) {
     t = Date.now();
-    const out = solve(pu, [{type: 'sig', challenges: [s]}, {type: 'n', challenges: [n]}]);
-    console.log('solve#' + round + ':', (Date.now() - t) + ' ms', out.slice(0, 160));
+    const sigv = fn.sig(s), nv = fn.n(n);
+    console.log('solve#' + round + ':', (Date.now() - t) + ' ms', 'sig ok:', !!sigv, 'n:', n, '→', nv);
     if (round === 1) {
-      const d = JSON.parse(out); const map = {}; for (const x of d.responses) Object.assign(map, x.data);
-      url.searchParams.set(q.get('sp') || 'signature', map[s]); url.searchParams.set('n', map[n]); url.searchParams.set('range', '0-9999');
+      url.searchParams.set(q.get('sp') || 'signature', sigv); url.searchParams.set('n', nv); url.searchParams.set('range', '0-9999');
       const g = await fetch(url, {headers: {'User-Agent': UA}}); console.log('stream:', g.status, (await g.arrayBuffer()).byteLength, 'bytes');
     }
   }

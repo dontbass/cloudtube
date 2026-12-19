@@ -436,32 +436,11 @@ class MethodChannelVideoPlayer extends VideoPlayerPlatform {
       return UiKitView(
         viewType: 'com.jhomlala/better_player',
         creationParamsCodec: const StandardMessageCodec(),
-        creationParams: {'textureId': textureId},
+        creationParams: {'textureId': textureId!},
       );
     } else if (RiverSurface.direct && defaultTargetPlatform == TargetPlatform.android) {
       // CloudTube: видео прямо на экранный слой (SurfaceView), как в SmartTube, — без копирования
       // каждого кадра в текстуру Flutter. Hybrid composition: SurfaceView остаётся настоящим.
-      // Аппаратные декодеры отдают кадр 1920×1088 (H.264): нижние 8 строк — служебный «мусор».
-      // На экранном слое некоторые боксы показывают его мерцающей полосой внизу — срезаем 0,8 % снизу.
-      return LayoutBuilder(builder: (context, c) {
-        final h = c.maxHeight.isFinite ? c.maxHeight : 0.0;
-        if (h <= 0) return _ctSurface(textureId!);
-        return ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.topCenter,
-            minHeight: h * 1.008,
-            maxHeight: h * 1.008,
-            child: _ctSurface(textureId!),
-          ),
-        );
-      });
-    } else {
-      return Texture(textureId: textureId!);
-    }
-  }
-
-  Widget _ctSurface(int textureId) {
-    {
       return PlatformViewLink(
         key: ValueKey('ct-surface-$textureId'),
         viewType: RiverSurface.viewType,
@@ -475,7 +454,7 @@ class MethodChannelVideoPlayer extends VideoPlayerPlatform {
             id: params.id,
             viewType: RiverSurface.viewType,
             layoutDirection: TextDirection.ltr,
-            creationParams: {'textureId': textureId},
+            creationParams: {'textureId': textureId!},
             creationParamsCodec: const StandardMessageCodec(),
             onFocus: () => params.onFocusChanged(true),
           );
@@ -484,6 +463,8 @@ class MethodChannelVideoPlayer extends VideoPlayerPlatform {
           return c;
         },
       );
+    } else {
+      return Texture(textureId: textureId!);
     }
   }
 

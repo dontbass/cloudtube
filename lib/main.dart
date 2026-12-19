@@ -58,6 +58,8 @@ bool isTv = false;
 late MediaHandler mediaHandler;
 
 final Logger log = Logger('main');
+final _ctLogQueue = <AppLog>[];
+Timer? _ctLogFlush;
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -76,13 +78,24 @@ Future<void> main(List<String> args) async {
       }
     }
     // we don't want debug
+    // в базу — пачками раз в 15 с, а не по записи на каждое сообщение (на ТВ это тормозило запуск)
     if (record.level == Level.INFO || record.level == Level.SEVERE) {
-      await db.insertLogs(AppLog(
+      _ctLogQueue.add(AppLog(
           logger: record.loggerName,
           level: record.level.name,
           time: record.time,
           message: record.message,
           stacktrace: record.stackTrace?.toString()));
+      _ctLogFlush ??= Timer(const Duration(seconds: 15), () async {
+        _ctLogFlush = null;
+        final batch = List.of(_ctLogQueue);
+        _ctLogQueue.clear();
+        for (final l in batch.skip(batch.length > 200 ? batch.length - 200 : 0)) {
+          try {
+            await db.insertLogs(l);
+          } catch (_) {}
+        }
+      });
     }
   });
 
@@ -181,7 +194,8 @@ Future<void> main(List<String> args) async {
   // автоматическая резервная копия, если подошёл срок — после запуска, не задерживая его
   Future.delayed(const Duration(seconds: 30), CtBackup.autoIfDue);
   // «YouTube напрямую»: заранее готовим путь «как SmartTube» (плеер ТВ, решатель), если обычные клиенты откажут
-  Future.delayed(const Duration(seconds: 8), () {
+  // на ТВ — позже: не мешать первым минутам после запуска (их и так нагружает загрузка главной)
+  Future.delayed(Duration(seconds: isTv ? 75 : 10), () {
     if (ctDirectActive) CtYtTvPlayer.warmUp();
   });
   // копия настроек для фоновой проверки уведомлений и её журнал — после запуска, не задерживая его
@@ -197,11 +211,13 @@ Future<void> main(List<String> args) async {
       }
     } catch (_) {}
   });
-  Future.delayed(const Duration(seconds: 20), () async {
+  Future.delayed(const Duration(minutes: 3), () async {
     final d = db;
     if (d is SembastSqfDb) {
       try {
+        final sw = Stopwatch()..start();
         await d.trimCaches();
+        CtTrace.mark('запуск: уборка базы ${sw.elapsedMilliseconds} мс');
       } catch (e) {
         log.info('уборка базы: $e');
       }

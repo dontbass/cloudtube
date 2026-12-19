@@ -5,12 +5,15 @@ import 'package:flutter/scheduler.dart';
 
 import 'trace.dart';
 
-/// Плавность интерфейса — в журнал воспроизведения: раз в 10 с, если были медленные кадры,
-/// сколько кадров, сколько дольше 16 мс и где тратится время: сборка (UI-поток) или
-/// отрисовка (GPU). Плюс размер экрана, на котором рисует приложение.
+/// Плавность интерфейса — в журнал воспроизведения (ТВ). Первые 4 минуты после запуска —
+/// каждые 5 с, дальше — раз в 10 с и только при медленных кадрах:
+/// сколько кадров, сколько дольше 16 мс, где время — сборка (UI-поток Dart) или отрисовка (GPU),
+/// и самая долгая «заморозка» UI-потока (тогда нажатия пульта копятся и курсор запаздывает).
 abstract final class CtFrameStats {
-  static int _n = 0, _slow = 0, _buildMax = 0, _rasterMax = 0, _buildSum = 0, _rasterSum = 0;
-  static Timer? _t;
+  static int _n = 0, _slow = 0, _buildMax = 0, _rasterMax = 0, _buildSum = 0, _rasterSum = 0, _lagMax = 0;
+  static Timer? _t, _probe;
+  static final _started = DateTime.now();
+  static DateTime _last = DateTime.now();
 
   static void start() {
     if (_t != null) return;
@@ -21,7 +24,15 @@ abstract final class CtFrameStats {
           'масштаб ${v.devicePixelRatio.toStringAsFixed(2)}, ${d.refreshRate.round()} Гц');
     } catch (_) {}
     SchedulerBinding.instance.addTimingsCallback(_onTimings);
-    _t = Timer.periodic(const Duration(seconds: 10), (_) => _flush());
+    // «пульс» UI-потока: таймер на 100 мс — насколько он опаздывает, настолько поток был занят
+    _last = DateTime.now();
+    _probe = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      final now = DateTime.now();
+      final lag = now.difference(_last).inMilliseconds - 100;
+      if (lag > _lagMax) _lagMax = lag;
+      _last = now;
+    });
+    _t = Timer.periodic(const Duration(seconds: 5), (_) => _flush());
   }
 
   static void _onTimings(List<ui.FrameTiming> ts) {
@@ -36,12 +47,19 @@ abstract final class CtFrameStats {
     }
   }
 
+  static int _ticks = 0;
+
   static void _flush() {
-    if (_n > 0 && _slow > 0) {
-      String ms(int us) => (us / 1000).toStringAsFixed(1);
-      CtTrace.mark('кадры: $_n, медленных $_slow · сборка ср ${ms(_buildSum ~/ _n)} / макс ${ms(_buildMax)} мс · '
-          'отрисовка ср ${ms(_rasterSum ~/ _n)} / макс ${ms(_rasterMax)} мс');
+    final up = DateTime.now().difference(_started).inSeconds;
+    final early = up < 240;
+    _ticks++;
+    // после 4 минут — раз в 10 с и только если есть что показать
+    if (!early && _ticks.isOdd) return;
+    if (early || _slow > 0 || _lagMax > 200) {
+      String ms(int us) => (us / 1000).toStringAsFixed(0);
+      CtTrace.mark('кадры (${up}с): ${_n == 0 ? 'нет' : '$_n, медл. $_slow · сборка ${ms(_buildSum ~/ _n)}/${ms(_buildMax)} мс · '
+          'отрисовка ${ms(_rasterSum ~/ _n)}/${ms(_rasterMax)} мс'} · UI-поток занят до $_lagMax мс');
     }
-    _n = _slow = _buildMax = _rasterMax = _buildSum = _rasterSum = 0;
+    _n = _slow = _buildMax = _rasterMax = _buildSum = _rasterSum = _lagMax = 0;
   }
 }

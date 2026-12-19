@@ -11,7 +11,9 @@ import 'trace.dart';
 /// и самая долгая «заморозка» UI-потока (тогда нажатия пульта копятся и курсор запаздывает).
 abstract final class CtFrameStats {
   static int _n = 0, _slow = 0, _buildMax = 0, _rasterMax = 0, _buildSum = 0, _rasterSum = 0, _lagMax = 0;
-  static Timer? _t, _probe;
+  static Timer? _t;
+  // ignore: unused_field
+  static Timer? _probe;
   static final _started = DateTime.now();
   static DateTime _last = DateTime.now();
 

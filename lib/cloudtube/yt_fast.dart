@@ -22,6 +22,9 @@ class CtYtFast {
 
   /// Нужны адаптивные потоки (ТВ: своё DASH-качество) — тогда ждём ответа VISIONOS.
   static bool wantAdaptive = false;
+
+  /// Последний запрос: YouTube просил «подтвердить, что вы не бот» (LOGIN_REQUIRED).
+  static bool botCheck = false;
   static String? _visitor;
   static Future<String?>? _visitorFut;
 
@@ -81,6 +84,7 @@ class CtYtFast {
     if (st != 'OK') {
       _log.info('player $name $id: $st ${(j['playabilityStatus'] as Map?)?['reason'] ?? ''}');
       CtTrace.mark('адаптер: $name — $st ${(j['playabilityStatus'] as Map?)?['reason'] ?? ''}');
+      if (st == 'LOGIN_REQUIRED') botCheck = true;
       return null;
     }
     return j;
@@ -242,6 +246,7 @@ class CtYtFast {
   static Future<Map<String, dynamic>?> video(String id) async {
     final sw = Stopwatch()..start();
     CtTrace.mark('адаптер: запросы к YouTube');
+    botCheck = CtYtTvPlayer.preferred; // путь ТВ выбран как раз из-за проверки
     // обычные клиенты уже упирались в «я не бот» — сразу клиент ТВ (как SmartTube помнит удачного)
     final tvFirst = CtYtTvPlayer.preferred ? await CtYtTvPlayer.player(id) : null;
     final skip = tvFirst != null;
@@ -392,7 +397,10 @@ class CtYtFast {
     if (visHls is String) CtHlsLocal.rememberVisionHls(id, visHls);
     // сырые форматы (с initRange/indexRange) — для своего DASH на ТВ
     CtDashLocal.remember(id, sdAdaptive['adaptiveFormats'] as List?, (j['lengthSeconds'] as int) * 1000);
-    if (j['hlsUrl'] == null && (j['formatStreams'] as List).isEmpty) {
+    // без HLS и без потока «со звуком» играем свой DASH из раздельных потоков (так у клиента ТВ бывает часто)
+    final af = (sdAdaptive['adaptiveFormats'] as List?) ?? const [];
+    bool has(String kind) => af.any((f) => f is Map && f['url'] is String && '${f['mimeType']}'.startsWith(kind));
+    if (j['hlsUrl'] == null && (j['formatStreams'] as List).isEmpty && !(has('video/') && has('audio/'))) {
       CtTrace.mark('адаптер: нет ни HLS, ни потока со звуком → запасной путь');
       return null;
     }

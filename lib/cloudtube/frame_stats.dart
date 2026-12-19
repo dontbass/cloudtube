@@ -32,6 +32,8 @@ abstract final class CtFrameStats {
       final now = DateTime.now();
       final lag = now.difference(_last).inMilliseconds - 100;
       if (lag > _lagMax) _lagMax = lag;
+      // заметная «заморозка» — отдельной строкой: по соседним строкам видно, что её вызвало
+      if (lag > 300) CtTrace.mark('⏸ интерфейс стоял $lag мс');
       _last = now;
     });
     _t = Timer.periodic(const Duration(seconds: 5), (_) => _flush());

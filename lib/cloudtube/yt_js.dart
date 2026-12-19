@@ -87,19 +87,19 @@ class CtWebViewEjsSolver {
       try {
         const out = jsc({type: 'player', player: player, requests: [{type: 'n', challenges: ['AAAAAAAAAAAAAAAA']}], output_preprocessed: true});
         if (!out || !out.preprocessed_player) return "ERR нет разобранного плеера: " + JSON.stringify(out).slice(0, 200);
-        globalThis.__ctPP[url] = out.preprocessed_player;
+        (globalThis.__ctPP = globalThis.__ctPP || {})[url] = out.preprocessed_player;
         return "ok";
       } catch (e) { return "ERR " + (e && e.stack || e); }
     ''', {'player': player, 'url': playerUrl});
     _prepared.add(playerUrl);
   }
 
-  Future<Map<String, String?>> _solve(String playerUrl, Map<JSChallengeType, List<String>> todo) async {
+  Future<Map<String, String?>> _solve(String playerUrl, Map<JSChallengeType, List<String>> todo, {bool again = false}) async {
     await _prepare(playerUrl);
     final out = await _call(r'''
       try {
-        const pp = globalThis.__ctPP[url];
-        if (!pp) return "ERR плеер не разобран";
+        const pp = (globalThis.__ctPP || {})[url];
+        if (!pp) return "NOPP";
         const r = jsc({type: 'preprocessed', preprocessed_player: pp, requests: reqs});
         return JSON.stringify(r);
       } catch (e) { return "ERR " + (e && e.stack || e); }
@@ -109,6 +109,12 @@ class CtWebViewEjsSolver {
         for (final e in todo.entries) {'type': e.key.name, 'challenges': e.value}
       ],
     });
+    if (out == 'NOPP') {
+      // браузер потерял разобранный плеер — разобрать заново и повторить (один раз)
+      if (again) throw Exception('решатель теряет разобранный плеер');
+      _prepared.remove(playerUrl);
+      return _solve(playerUrl, todo, again: true);
+    }
     final data = jsonDecode(out) as Map<String, dynamic>;
     if (data['type'] != 'result') throw Exception('решатель: ${data['error'] ?? data['type']}');
     final res = <String, String?>{};

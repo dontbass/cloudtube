@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:logging/logging.dart';
 import 'package:youtube_explode_dart/js_challenge.dart';
@@ -41,14 +42,25 @@ abstract final class CtYtTvPlayer {
       return (_playerUrl!, _sts!, _visitor);
     }
     final tv = await ctHttp.get(Uri.parse('https://www.youtube.com/tv'), headers: {'User-Agent': _pageUa});
-    final body = tv.body;
-    var u = RegExp(r'"player_url":"(.*?)"').firstMatch(body)?.group(1)?.replaceAll(r'\/', '/');
+    // разбор страницы и скрипта плеера (2,5 МБ) — в отдельном потоке, чтобы не подвешивать интерфейс
+    final tvBytes = tv.bodyBytes;
+    final (rawUrl, visitor) = await Isolate.run(() {
+      final body = utf8.decode(tvBytes, allowMalformed: true);
+      return (
+        RegExp(r'"player_url":"(.*?)"').firstMatch(body)?.group(1)?.replaceAll(r'\/', '/'),
+        RegExp(r'"visitorData":"(.*?)"').firstMatch(body)?.group(1),
+      );
+    });
+    var u = rawUrl;
     if (u == null || u.isEmpty) throw Exception('на странице youtube.com/tv нет адреса плеера');
     if (u.startsWith('/')) u = 'https://www.youtube.com$u';
-    final visitor = RegExp(r'"visitorData":"(.*?)"').firstMatch(body)?.group(1);
-    final js = await ctHttp.get(Uri.parse(u));
-    final s = RegExp(r'signatureTimestamp:(\d+)').firstMatch(js.body)?.group(1);
+    final jsBytes = (await ctHttp.get(Uri.parse(u))).bodyBytes;
+    final (src, s) = await Isolate.run(() {
+      final src = utf8.decode(jsBytes, allowMalformed: true);
+      return (src, RegExp(r'signatureTimestamp:(\d+)').firstMatch(src)?.group(1));
+    });
     if (s == null) throw Exception('в плеере ТВ нет signatureTimestamp');
+    _solver.source(u, src);
     _playerUrl = u;
     _sts = int.parse(s);
     _visitor = visitor;
@@ -96,7 +108,7 @@ abstract final class CtYtTvPlayer {
           'contentCheckOk': true,
           'videoId': id,
         }));
-    return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+    return (await ctJsonDecodeBytes(r.bodyBytes)) as Map<String, dynamic>;
   }
 
   /// Заранее, в фоне: плеер ТВ и решатель (браузер + модули), чтобы первое видео не ждало.

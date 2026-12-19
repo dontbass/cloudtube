@@ -26,6 +26,14 @@ class CtWebViewEjsSolver {
   Timer? _idle;
   final _prepared = <String>{};
   final _cache = <String, String>{};
+  final _sources = <String, String>{};
+
+  /// Текст скрипта плеера, уже скачанный и прочитанный (не качать второй раз).
+  void source(String playerUrl, String js) {
+    _sources
+      ..clear()
+      ..[playerUrl] = js;
+  }
 
   /// Браузер закрывается, если задачек не было 10 минут (он занимает память).
   static const _idleAfter = Duration(minutes: 10);
@@ -82,7 +90,7 @@ class CtWebViewEjsSolver {
   /// Разобрать скрипт плеера один раз; разобранный вариант остаётся в браузере.
   Future<void> _prepare(String playerUrl) async {
     if (_prepared.contains(playerUrl)) return;
-    final player = (await ctHttp.get(Uri.parse(playerUrl))).body;
+    final player = _sources[playerUrl] ?? (await ctHttp.get(Uri.parse(playerUrl))).body;
     await _call(r'''
       try {
         const out = jsc({type: 'player', player: player, requests: [{type: 'n', challenges: ['AAAAAAAAAAAAAAAA']}], output_preprocessed: true});

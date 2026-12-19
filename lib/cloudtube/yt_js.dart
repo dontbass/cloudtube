@@ -89,6 +89,25 @@ class CtWebViewEjsSolver {
     _prepared.clear();
     await view.run();
     final c = await loaded.future.timeout(const Duration(seconds: 15));
+    await _init(c);
+    _c = c;
+    CtTrace.mark('решатель YouTube: браузер готов');
+    return c;
+  }
+
+  /// Android мог сбросить страницу встроенного браузера (долго не использовался) — тогда наши
+  /// функции пропали. Проверяем одним коротким вызовом и восстанавливаем в том же браузере.
+  Future<void> _ensureAlive(InAppWebViewController c) async {
+    final r = await c.callAsyncJavaScript(
+        functionBody: 'return (typeof __ctLoad === "function" && typeof jsc === "function" && typeof __ctFn === "object") ? "ok" : "lost";');
+    if (r?.value == 'ok') return;
+    CtTrace.mark('решатель: страница браузера сброшена — восстанавливаю');
+    _prepared.clear();
+    await _init(c);
+  }
+
+  Future<void> _init(InAppWebViewController c) async {
+    final mods = File('${(await _folder()).path}/ejs-0.8.0.js');
     // политика Trusted Types по умолчанию: строки-скрипты и адреса скриптов разрешены и после того,
     // как код плеера включит TT; функция загрузки файла-скрипта; модули решателя
     final r = await c.callAsyncJavaScript(functionBody: r"""
@@ -109,9 +128,6 @@ class CtWebViewEjsSolver {
       } catch (e) { return "ERR " + (e && e.stack || e); }
     """, arguments: {'mods': 'file://${mods.path}'});
     if (r?.value != 'function') throw Exception('решатель не загрузился: ${r?.value ?? r?.error}');
-    _c = c;
-    CtTrace.mark('решатель YouTube: браузер готов');
-    return c;
   }
 
   Future<String> _call(String body, Map<String, dynamic> args) async {
@@ -185,6 +201,7 @@ class CtWebViewEjsSolver {
   }
 
   Future<Map<String, String?>> _solve(String playerUrl, Map<JSChallengeType, List<String>> todo, {bool again = false}) async {
+    await _ensureAlive(await _ready());
     await _prepare(playerUrl);
     final out = await _call(r"""
       const fn = (globalThis.__ctFn || {})[url];

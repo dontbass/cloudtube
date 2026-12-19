@@ -275,6 +275,8 @@ class CtYtFast {
       return null;
     });
     final nextF = next(id);
+    // клиент ТВ не присылает название и канал; «next» большой и бывает медленным — короткий oEmbed параллельно
+    final oeF = CtYtTvPlayer.preferred ? _oembed(id) : null;
     unawaited(nextF.then((_) {}, onError: (_) {}));
     final ios = await iosF;
     CtTrace.mark('адаптер: player iOS ${ios != null ? 'ok' : 'нет'}');
@@ -408,10 +410,17 @@ class CtYtFast {
 
     // «next» ждём не дольше 0,7 с после готовности потоков — видео важнее; но если от клиента ТВ
     // нет ни названия, ни канала (он их не присылает) — ждём до 5 с, иначе в плеере пусто и «?»
-    final bare = '${j['title'] ?? ''}'.isEmpty || '${j['author'] ?? ''}'.isEmpty;
     final nw = Stopwatch()..start();
+    if ('${j['title'] ?? ''}'.isEmpty || '${j['author'] ?? ''}'.isEmpty) {
+      try {
+        final oe = await (oeF ?? _oembed(id)).timeout(const Duration(milliseconds: 1200));
+        if ('${j['title'] ?? ''}'.isEmpty && oe['title'] is String) j['title'] = oe['title'];
+        if ('${j['author'] ?? ''}'.isEmpty && oe['author_name'] is String) j['author'] = oe['author_name'];
+        CtTrace.mark('адаптер: название и канал — oEmbed за ${nw.elapsedMilliseconds} мс');
+      } catch (_) {}
+    }
     try {
-      final n = await nextF.timeout(Duration(milliseconds: bare ? 1500 : 700));
+      final n = await nextF.timeout(const Duration(milliseconds: 700));
       CtTrace.mark('адаптер: next получен');
       _applyNext(j, n);
       CtTrace.mark('адаптер: next разобран');
@@ -465,6 +474,13 @@ class CtYtFast {
       });
     }
     return out;
+  }
+
+  /// Название и канал ролика одним маленьким запросом (oEmbed) — когда клиент ТВ их не прислал.
+  static Future<Map<String, dynamic>> _oembed(String id) async {
+    final r = await client.get(Uri.parse('https://www.youtube.com/oembed?format=json&url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D$id'));
+    if (r.statusCode != 200) throw Exception('oembed ${r.statusCode}');
+    return (jsonDecode(utf8.decode(r.bodyBytes)) as Map).cast<String, dynamic>();
   }
 
   static void _applyNext(Map<String, dynamic> j, Map<String, dynamic> n) {

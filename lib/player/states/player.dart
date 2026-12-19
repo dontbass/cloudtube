@@ -597,6 +597,15 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
           v = await service.getVideo(video.videoId);
           CtTrace.mark('данные видео получены');
           if (gen != _ctSwitchGen || isClosed) return;
+          // чего нет в ответе YouTube (клиент ТВ), берём из карточки, с которой открыли ролик
+          if (video is Video) {
+            if (v.title.isEmpty && video.title.isNotEmpty) v = v.copyWith(title: video.title);
+            if ((v.author ?? '').isEmpty && (video.author ?? '').isNotEmpty) v = v.copyWith(author: video.author);
+            if ((v.authorId ?? '').isEmpty && (video.authorId ?? '').isNotEmpty) v = v.copyWith(authorId: video.authorId);
+            if ((v.authorThumbnails ?? const []).isEmpty && (video.authorThumbnails ?? const []).isNotEmpty) {
+              v = v.copyWith(authorThumbnails: video.authorThumbnails);
+            }
+          }
         }
         currentlyPlaying = v;
         mediaCommand = MediaCommand(MediaCommandType.switchVideo,

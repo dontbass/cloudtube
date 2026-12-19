@@ -17,6 +17,8 @@ const UA = 'Mozilla/5.0 (DirectFB; Linux x86_64) Cobalt/4.13031-qa (unlike Gecko
   const r = await (await fetch('https://www.youtube.com/youtubei/v1/player', {method: 'POST', headers: {'Content-Type': 'application/json', 'User-Agent': UA, 'X-Youtube-Client-Name': '7', 'X-Youtube-Client-Version': '5.20260901', 'X-Goog-Visitor-Id': visitor},
     body: JSON.stringify({context: {client: {clientName: 'TVHTML5', clientVersion: '5.20260901', clientScreen: 'WATCH', userAgent: UA, acceptLanguage: 'ru', acceptRegion: 'RU', utcOffsetMinutes: '180', visitorData: visitor}, user: {enableSafetyMode: false, lockedSafetyMode: false}}, playbackContext: {contentPlaybackContext: {html5Preference: 'HTML5_PREF_WANTS', lactMilliseconds: 60000, isInlinePlaybackNoAd: true, signatureTimestamp: sts}, devicePlaybackCapabilities: {supportsVp9Encoding: true, supportXhr: false}}, racyCheckOk: true, contentCheckOk: true, videoId: 'dQw4w9WgXcQ'})})).json();
   console.log('player:', r.playabilityStatus && r.playabilityStatus.status, r.playabilityStatus && r.playabilityStatus.reason || '');
+  console.log('videoDetails:', JSON.stringify(Object.fromEntries(Object.entries(r.videoDetails || {}).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 40) : (Array.isArray(v) ? 'array' : typeof v)]))));
+  console.log('microformat:', Object.keys(r.microformat || {}).join(','), JSON.stringify(r.microformat || {}).slice(0, 300));
   const fmts = r.streamingData.adaptiveFormats;
   const q = new URLSearchParams(fmts[0].signatureCipher);
   const s = q.get('s'), url = new URL(q.get('url')), n = url.searchParams.get('n');

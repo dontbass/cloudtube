@@ -237,12 +237,14 @@ class _CtDirect {
     if (hit != null) return Future.value(hit);
     // ВАЖНО: обработчик whenComplete не должен возвращать Future (remove() вернул бы этот же Future,
     // и whenComplete ждал бы сам себя — вечное ожидание; так сломался запуск видео в 1.1.19)
-    return _inflight[id] ??= _video0(id).timeout(const Duration(seconds: 25)).whenComplete(() {
+    // 60 с: путь «как SmartTube» в первый раз грузит плеер ТВ и запускает решатель
+    return _inflight[id] ??= _video0(id).timeout(const Duration(seconds: 60)).whenComplete(() {
       _inflight.remove(id);
     });
   }
 
   Future<Map<String, dynamic>> _video0(String id) async {
+    CtTrace.start('видео $id');
     CtTrace.mark('адаптер: начало');
     unawaited(_ctTraceNet());
     // быстрый путь: сразу «player» без страницы просмотра (как NewPipe/LibreTube)

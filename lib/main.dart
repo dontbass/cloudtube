@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/yt_tv_player.dart';
 import 'package:cloudtube/cloudtube/frame_stats.dart';
 import 'package:river_player/river_player.dart' show RiverSurface;
 import 'package:device_info_plus/device_info_plus.dart';
@@ -179,6 +180,10 @@ Future<void> main(List<String> args) async {
   // уборка разросшихся записей базы — после запуска, чтобы не задерживать его
   // автоматическая резервная копия, если подошёл срок — после запуска, не задерживая его
   Future.delayed(const Duration(seconds: 30), CtBackup.autoIfDue);
+  // «YouTube напрямую»: заранее готовим путь «как SmartTube» (плеер ТВ, решатель), если обычные клиенты откажут
+  Future.delayed(const Duration(seconds: 8), () {
+    if (ctDirectActive) CtYtTvPlayer.warmUp();
+  });
   // копия настроек для фоновой проверки уведомлений и её журнал — после запуска, не задерживая его
   Future.delayed(const Duration(seconds: 8), () async {
     try {

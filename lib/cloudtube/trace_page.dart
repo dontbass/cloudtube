@@ -1,3 +1,5 @@
+import 'package:cloudtube/main.dart' show isTv;
+import 'package:share_plus/share_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -59,11 +61,20 @@ class _CtTracePageState extends State<CtTracePage> {
     final mono = Theme.of(context).textTheme.bodySmall?.copyWith(fontFamily: 'monospace', fontSize: 13, height: 1.25);
     return Scaffold(
       appBar: AppBar(title: const Text('Журнал воспроизведения'), actions: [
-        TextButton.icon(
-          icon: const Icon(Icons.qr_code_2),
-          label: const Text('QR для телефона'),
-          onPressed: lines.isEmpty ? null : () => _showQr(context),
-        ),
+        if (isTv)
+          TextButton.icon(
+            icon: const Icon(Icons.qr_code_2),
+            label: const Text('QR для телефона'),
+            onPressed: lines.isEmpty ? null : () => _showQr(context),
+          )
+        else
+          IconButton(
+            tooltip: 'Поделиться',
+            icon: const Icon(Icons.share_outlined),
+            onPressed: lines.isEmpty
+                ? null
+                : () => SharePlus.instance.share(ShareParams(text: '${_header()}\n${CtTrace.lastSession.join('\n')}')),
+          ),
         IconButton(
           tooltip: 'Очистить',
           icon: const Icon(Icons.delete_sweep_outlined),
@@ -77,8 +88,11 @@ class _CtTracePageState extends State<CtTracePage> {
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(
-                'Откройте видео, которое не запускается, вернитесь сюда и нажмите «QR для телефона»: '
-                'отсканируйте коды камерой телефона и перешлите текст. Стрелки вверх/вниз — прокрутка.${_device.isEmpty ? '' : '\nУстройство: $_device'}',
+                (isTv
+                    ? 'Откройте видео, которое не запускается, вернитесь сюда и нажмите «QR для телефона»: '
+                        'отсканируйте коды камерой телефона и перешлите текст. Стрелки вверх/вниз — прокрутка.'
+                    : 'Откройте видео, которое не запускается, вернитесь сюда и нажмите «Поделиться» вверху.') +
+                    (_device.isEmpty ? '' : '\nУстройство: $_device'),
                 style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: 10),
             Expanded(
@@ -96,10 +110,11 @@ class _CtTracePageState extends State<CtTracePage> {
     );
   }
 
+  String _header() => 'CloudTube ${_version.isEmpty ? '' : _version} · ${_device.isEmpty ? (isTv ? 'ТВ' : 'телефон') : _device}'
+      '${isTv ? ' · вывод: ${RiverSurface.direct ? 'SurfaceView' : 'текстура'}' : ''}';
+
   void _showQr(BuildContext context) {
-    final header = 'CloudTube ${_version.isEmpty ? '' : _version} · ${_device.isEmpty ? 'ТВ' : _device}'
-        ' · вывод: ${RiverSurface.direct ? 'SurfaceView' : 'текстура'}';
-    final pages = ctTracePages(CtTrace.lastSession, header);
+    final pages = ctTracePages(CtTrace.lastSession, _header());
     showDialog<void>(context: context, builder: (_) => _QrPages(pages: pages));
   }
 }

@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/trace_page.dart';
 import 'package:cloudtube/cloudtube/backup_page.dart';
 import 'package:cloudtube/cloudtube/nodpi_settings.dart';
 import 'package:cloudtube/cloudtube/mode_switch.dart';
@@ -54,6 +55,12 @@ class SettingsScreen extends StatelessWidget {
               await ctToggleMode(ctx, toDirect: !ctDirectActive);
               if (ctx.mounted) (ctx as Element).markNeedsBuild();
             },
+          ),
+          CtCard(
+            icon: Icons.receipt_long_outlined,
+            title: 'Журнал воспроизведения',
+            subtitle: 'Если видео не запускается — поделитесь журналом',
+            onTap: () => Navigator.of(ctx).push(MaterialPageRoute<void>(builder: (_) => const CtTracePage())),
           ),
           CtCard(
             icon: Icons.settings_backup_restore,

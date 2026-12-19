@@ -101,6 +101,8 @@ flutter:
   assets: 
     - assets/icon.svg
     - assets/certs/cacert.pem
+    - assets/ejs/yt.solver.lib.min.js
+    - assets/ejs/yt.solver.core.min.js
   uses-material-design: true
   generate: true
 flutter_launcher_icons: 

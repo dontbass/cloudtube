@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:logging/logging.dart';
 import 'package:youtube_explode_dart/js_challenge.dart';
@@ -28,6 +29,11 @@ class CtWebViewEjsSolver extends BaseEJSSolver {
   }
 
   Future<InAppWebViewController> _start() async {
+    // модули решателя встроены в приложение (assets/ejs) — GitHub может быть медленным или недоступным
+    try {
+      EJSBuilder.preload(await rootBundle.loadString('assets/ejs/yt.solver.lib.min.js'),
+          await rootBundle.loadString('assets/ejs/yt.solver.core.min.js'));
+    } catch (_) {}
     final modules = await EJSBuilder.getJSModules();
     final loaded = Completer<InAppWebViewController>();
     final view = HeadlessInAppWebView(
@@ -44,6 +50,14 @@ class CtWebViewEjsSolver extends BaseEJSSolver {
     _c = c;
     CtTrace.mark('решатель YouTube: браузер готов');
     return c;
+  }
+
+  /// Запустить браузер и разобрать скрипт плеера заранее (решатель кэширует разбор по адресу).
+  Future<void> warmUp(String playerUrl) async {
+    await _ready();
+    try {
+      await solveBulk(playerUrl, {JSChallengeType.n: ['AAAAAAAAAAAAAAAA']});
+    } catch (_) {}
   }
 
   @override

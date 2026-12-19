@@ -99,6 +99,17 @@ abstract final class CtYtTvPlayer {
     return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
   }
 
+  /// Заранее, в фоне: плеер ТВ и решатель (браузер + модули), чтобы первое видео не ждало.
+  static Future<void> warmUp() async {
+    try {
+      final (u, _, _) = await _player();
+      await _solver.warmUp(u);
+      CtTrace.mark('адаптер: путь «как SmartTube» подготовлен');
+    } catch (e) {
+      CtTrace.mark('адаптер: подготовка пути «как SmartTube» не удалась: ${'$e'.split('\n').first}');
+    }
+  }
+
   /// Ответ «player» с готовыми (расшифрованными) ссылками или null.
   static Future<Map<String, dynamic>?> player(String id) async {
     try {

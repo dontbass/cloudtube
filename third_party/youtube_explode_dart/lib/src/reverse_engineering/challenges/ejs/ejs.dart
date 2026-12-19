@@ -48,6 +48,12 @@ abstract class EJSBuilder {
     return 'JSON.stringify(jsc(${json.encode(input)}))';
   }
 
+  /// CloudTube: модули решателя из ресурсов приложения (без скачивания с GitHub).
+  static void preload(String lib, String core) {
+    _libCache = lib;
+    _coreCache = core;
+  }
+
   static Future<String> getJSModules() async {
     if (_libCache != null && _coreCache != null) {
       return _buildScript(_libCache!, _coreCache!);

@@ -406,9 +406,11 @@ class CtYtFast {
     }
     final streamsMs = sw.elapsedMilliseconds;
 
-    // «next» ждём не дольше 0,7 с после готовности потоков — видео важнее
+    // «next» ждём не дольше 0,7 с после готовности потоков — видео важнее; но если от клиента ТВ
+    // нет ни названия, ни канала (он их не присылает) — ждём до 5 с, иначе в плеере пусто и «?»
+    final bare = '${j['title'] ?? ''}'.isEmpty || '${j['author'] ?? ''}'.isEmpty;
     try {
-      final n = await nextF.timeout(const Duration(milliseconds: 700));
+      final n = await nextF.timeout(Duration(milliseconds: bare ? 5000 : 700));
       CtTrace.mark('адаптер: next получен');
       _applyNext(j, n);
       CtTrace.mark('адаптер: next разобран');
@@ -479,11 +481,25 @@ class CtYtFast {
               }
         ];
       }
+      // у клиента ТВ в ответе player нет имени канала — берём из «next»
+      if ('${j['author'] ?? ''}'.isEmpty) {
+        final name = _text(owner['title']);
+        if (name.isNotEmpty) j['author'] = name;
+      }
       final sub = _text(owner['subscriberCountText']);
       if (sub.isNotEmpty) j['subCountText'] = sub.replaceAll(RegExp(r'\s*подписчик\S*', caseSensitive: false), '');
     }
     final primary = _find(n, 'videoPrimaryInfoRenderer');
     if (primary is Map) {
+      // и названия ролика тоже нет — из «next»
+      if ('${j['title'] ?? ''}'.isEmpty) {
+        final t = _text(primary['title']);
+        if (t.isNotEmpty) j['title'] = t;
+      }
+      if ((j['viewCount'] ?? 0) == 0) {
+        final v = _views(_text((_find(primary['viewCount'], 'viewCount') as Object?) ?? primary['viewCount']));
+        if (v > 0) j['viewCount'] = v;
+      }
       final date = _text(primary['dateText']);
       if (date.isNotEmpty) {
         j['publishedText'] = date;

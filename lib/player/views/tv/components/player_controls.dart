@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/avatars.dart';
 import 'package:cloudtube/cloudtube/clock.dart';
 import 'package:cloudtube/cloudtube/storyboard.dart';
 import 'package:cloudtube/cloudtube/chapters.dart';
@@ -145,13 +146,13 @@ class TvPlayerControls extends StatelessWidget {
                                           // нет картинки канала (без сервера она приходит не всегда) —
                                           // буква канала вместо значка ошибки «!»
                                           if ((currentlyPlaying?.authorThumbnails ?? const []).isEmpty)
-                                            CircleAvatar(
-                                              radius: 20,
-                                              backgroundColor: Colors.white24,
-                                              child: Text(
-                                                (currentlyPlaying?.author ?? '?').characters.firstOrNull?.toUpperCase() ?? '?',
-                                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-                                              ),
+                                            // нет картинки канала в данных ролика — найдём по каналу (или буква)
+                                            CtChannelAvatar(
+                                              channelId: currentlyPlaying?.authorId ?? '',
+                                              author: currentlyPlaying?.author ?? '',
+                                              videoId: currentlyPlaying?.videoId,
+                                              size: 40,
+                                              slow: true,
                                             )
                                           else
                                           Thumbnail(

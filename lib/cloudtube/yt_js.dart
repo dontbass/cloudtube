@@ -46,7 +46,15 @@ class CtWebViewEjsSolver extends BaseEJSSolver {
     _view = view;
     await view.run();
     final c = await loaded.future.timeout(const Duration(seconds: 15));
-    await c.evaluateJavascript(source: '$modules\n;true');
+    // indirect eval: объявления var/function — глобальные; jsc явно кладём в globalThis
+    // (const/let внутри eval не видны снаружи)
+    final r = await c.callAsyncJavaScript(
+        functionBody: 'try { (0, eval)(code + "\\n;globalThis.jsc = (typeof jsc !== \'undefined\') ? jsc : globalThis.jsc;"); '
+            'return typeof globalThis.jsc; } catch (e) { return "ERR " + (e && e.stack || e); }',
+        arguments: {'code': modules});
+    if (r?.value != 'function') {
+      throw Exception('решатель не загрузился: ${r?.value ?? r?.error}');
+    }
     _c = c;
     CtTrace.mark('решатель YouTube: браузер готов');
     return c;
@@ -65,8 +73,14 @@ class CtWebViewEjsSolver extends BaseEJSSolver {
     _idle?.cancel();
     try {
       final c = await _ready();
-      final r = await c.evaluateJavascript(source: jsCode).timeout(const Duration(seconds: 30));
-      if (r is! String) throw Exception('решатель вернул ${r.runtimeType}');
+      final res = await c
+          .callAsyncJavaScript(
+              functionBody: 'try { return String((0, eval)(code)); } catch (e) { return "ERR " + (e && e.stack || e); }',
+              arguments: {'code': jsCode})
+          .timeout(const Duration(seconds: 40));
+      final r = res?.value;
+      if (r is! String) throw Exception('решатель вернул ${r.runtimeType}: ${res?.error}');
+      if (r.startsWith('ERR ')) throw Exception('ошибка в решателе: ${r.length > 300 ? r.substring(0, 300) : r}');
       return r;
     } catch (e) {
       _log.warning('ejs: $e');

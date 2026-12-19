@@ -33,8 +33,9 @@ class CtWebViewEjsSolver {
   final _cache = <String, String>{};
   final _sources = <String, String>{};
 
-  /// Браузер закрывается, если задачек не было 10 минут (он занимает память).
-  static const _idleAfter = Duration(minutes: 10);
+  /// Браузер закрывается, если задачек не было 2 часа: пересоздание стоит секунд на ТВ,
+  /// и после паузы видео стартовало то быстро, то медленно.
+  static const _idleAfter = Duration(hours: 2);
 
   /// Текст скрипта плеера, уже скачанный и прочитанный (не качать второй раз).
   void source(String playerUrl, String js) {

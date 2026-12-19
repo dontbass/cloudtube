@@ -409,8 +409,9 @@ class CtYtFast {
     // «next» ждём не дольше 0,7 с после готовности потоков — видео важнее; но если от клиента ТВ
     // нет ни названия, ни канала (он их не присылает) — ждём до 5 с, иначе в плеере пусто и «?»
     final bare = '${j['title'] ?? ''}'.isEmpty || '${j['author'] ?? ''}'.isEmpty;
+    final nw = Stopwatch()..start();
     try {
-      final n = await nextF.timeout(Duration(milliseconds: bare ? 5000 : 700));
+      final n = await nextF.timeout(Duration(milliseconds: bare ? 1500 : 700));
       CtTrace.mark('адаптер: next получен');
       _applyNext(j, n);
       CtTrace.mark('адаптер: next разобран');
@@ -419,7 +420,8 @@ class CtYtFast {
       // догрузим в фоне — при следующем открытии будет полностью
       unawaited(nextF.then((n) => _applyNext(j, n), onError: (_) {}));
     }
-    CtTrace.mark('адаптер: готово (hls=${j['hlsUrl'] != null}, 360p=${(j['formatStreams'] as List).isNotEmpty})');
+    CtTrace.mark('адаптер: готово (hls=${j['hlsUrl'] != null}, 360p=${(j['formatStreams'] as List).isNotEmpty}) · '
+        'потоки ${streamsMs} мс, ожидание next ${nw.elapsedMilliseconds} мс, всего ${sw.elapsedMilliseconds} мс');
     _log.info('fast $id: потоки ${streamsMs}мс, всего ${sw.elapsedMilliseconds}мс, '
         'hls=${j['hlsUrl'] != null} muxed=${(j['formatStreams'] as List).length} rec=${(j['recommendedVideos'] as List).length}');
     return j;

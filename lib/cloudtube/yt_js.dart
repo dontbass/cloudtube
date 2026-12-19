@@ -101,9 +101,11 @@ class CtWebViewEjsSolver {
     final r = await c.callAsyncJavaScript(
         functionBody: 'return (typeof __ctLoad === "function" && typeof jsc === "function" && typeof __ctFn === "object") ? "ok" : "lost";');
     if (r?.value == 'ok') return;
-    CtTrace.mark('решатель: страница браузера сброшена — восстанавливаю');
-    _prepared.clear();
-    await _init(c);
+    // страницу сбросили вместе с её адресом — файлы со скриптами из неё уже не грузятся;
+    // новый браузер поднимается за ~0,1 с, а разобранный плеер берётся из файла
+    CtTrace.mark('решатель: страница браузера сброшена — новый браузер');
+    dispose();
+    await _ready();
   }
 
   Future<void> _init(InAppWebViewController c) async {
@@ -202,6 +204,7 @@ class CtWebViewEjsSolver {
 
   Future<Map<String, String?>> _solve(String playerUrl, Map<JSChallengeType, List<String>> todo, {bool again = false}) async {
     await _ensureAlive(await _ready());
+    // (после _ensureAlive браузер мог смениться — _call сам возьмёт текущий)
     await _prepare(playerUrl);
     final out = await _call(r"""
       const fn = (globalThis.__ctFn || {})[url];

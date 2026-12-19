@@ -116,9 +116,9 @@ abstract final class CtYtTvPlayer {
     try {
       final (u, _, _) = await _player();
       await _solver.warmUp(u);
-      CtTrace.mark('адаптер: путь «как SmartTube» подготовлен');
+      CtTrace.mark('адаптер: клиент ТВ подготовлен');
     } catch (e) {
-      CtTrace.mark('адаптер: подготовка пути «как SmartTube» не удалась: ${'$e'.split('\n').first}');
+      CtTrace.mark('адаптер: подготовка клиента ТВ не удалась: ${'$e'.split('\n').first}');
     }
   }
 
@@ -133,7 +133,7 @@ abstract final class CtYtTvPlayer {
         try {
           r = await _request(id, sts, visitor, await CtYtAccount.accessToken(refresh));
           final ps = r['playabilityStatus'] as Map?;
-          CtTrace.mark('адаптер: ТВ (как SmartTube) со входом — ${ps?['status']} ${ps?['reason'] ?? ''}');
+          CtTrace.mark('адаптер: клиент ТВ со входом — ${ps?['status']} ${ps?['reason'] ?? ''}');
           if (ps?['status'] != 'OK') r = null;
         } catch (e) {
           CtTrace.mark('адаптер: ТВ со входом — ошибка: ${'$e'.split('\n').first}');
@@ -143,7 +143,7 @@ abstract final class CtYtTvPlayer {
       if (r == null) {
         r = await _request(id, sts, visitor, null);
         final ps = r['playabilityStatus'] as Map?;
-        CtTrace.mark('адаптер: ТВ (как SmartTube) без входа — ${ps?['status']} ${ps?['reason'] ?? ''}');
+        CtTrace.mark('адаптер: клиент ТВ без входа — ${ps?['status']} ${ps?['reason'] ?? ''}');
       }
       final sd = r['streamingData'] as Map?;
       if ((r['playabilityStatus'] as Map?)?['status'] != 'OK' || sd == null) {

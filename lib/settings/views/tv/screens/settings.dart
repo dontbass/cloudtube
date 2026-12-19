@@ -316,7 +316,7 @@ class TVSettingsScreen extends StatelessWidget {
                   builder: (context, setLocal) => SettingsTile(
                     title: 'Прямой вывод видео',
                     leading: const Icon(Icons.speed_outlined),
-                    description: 'Как в SmartTube: видео сразу на экранный слой, без копирования кадров — плавнее и легче '
+                    description: 'Видео сразу на экранный слой, без копирования кадров — плавнее и легче '
                         'для бокса (Android 10+). Выключите, если вместо видео чёрный экран. Действует со следующего запуска',
                     onSelected: (context) async {
                       await CtPrefs.tvDirectSurface.set(!CtPrefs.tvDirectSurface.value);

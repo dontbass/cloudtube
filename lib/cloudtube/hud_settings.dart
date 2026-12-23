@@ -11,6 +11,7 @@ import 'weather.dart';
 import 'weather_city_page.dart';
 
 const _weatherHint = 'На плашке и на заставке во время паузы';
+const _onlyWeatherHint = 'Выключите часы и «Сколько осталось» — на плашке останется только погода';
 
 /// Настройки плашки в плеере (часы, остаток ролика, погода) и заставки на паузе:
 /// телефон и планшет. [changed] — перерисовать экран (значения хранятся в [CtPrefs]).
@@ -37,11 +38,19 @@ SettingsSection ctHudSettingsSection(VoidCallback changed) {
 
   return SettingsSection(title: const Text('Часы и погода в плеере'), tiles: [
     SettingsTile.switchTile(
-      leading: const Icon(Icons.schedule),
+      leading: const Icon(Icons.picture_in_picture_alt),
       initialValue: on,
       onToggle: (v) => put(CtPrefs.hud, v),
       title: const Text('Плашка в углу видео'),
-      description: const Text('Часы справа вверху, пока кнопки плеера скрыты'),
+      description: const Text('Справа вверху, пока кнопки плеера скрыты'),
+    ),
+    SettingsTile.switchTile(
+      leading: const Icon(Icons.schedule),
+      enabled: on,
+      initialValue: CtPrefs.hudClock.value,
+      onToggle: (v) => put(CtPrefs.hudClock, v),
+      title: const Text('Часы'),
+      description: const Text(_onlyWeatherHint),
     ),
     SettingsTile.switchTile(
       leading: const Icon(Icons.hourglass_bottom),
@@ -111,12 +120,19 @@ List<Widget> ctHudTvTiles(VoidCallback changed) {
   return [
     tvs.SettingsTile(
       title: 'Плашка в углу видео',
-      leading: const Icon(Icons.schedule),
-      description: 'Часы справа вверху, пока панель плеера скрыта',
+      leading: const Icon(Icons.picture_in_picture_alt),
+      description: 'Справа вверху, пока панель плеера скрыта',
       onSelected: (_) => flip(CtPrefs.hud),
       trailing: Switch(onChanged: (_) {}, value: on),
     ),
     if (on) ...[
+      tvs.SettingsTile(
+        title: 'Часы',
+        leading: const Icon(Icons.schedule),
+        description: _onlyWeatherHint,
+        onSelected: (_) => flip(CtPrefs.hudClock),
+        trailing: Switch(onChanged: (_) {}, value: CtPrefs.hudClock.value),
+      ),
       tvs.SettingsTile(
         title: 'Сколько осталось',
         leading: const Icon(Icons.hourglass_bottom),

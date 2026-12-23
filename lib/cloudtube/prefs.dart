@@ -145,6 +145,7 @@ abstract final class CtPrefs {
 
   /// Плашка в плеере (правый верхний угол, когда кнопки скрыты): часы, остаток ролика, погода.
   static final hud = _bool('ct-hud', true);
+  static final hudClock = _bool('ct-hud-clock', true);
   static final hudRemaining = _bool('ct-hud-remaining', true);
   static final hudWeather = _bool('ct-hud-weather', true);
 

@@ -10,7 +10,7 @@ import 'weather.dart';
 import 'weather_icon.dart';
 
 /// Плашка в правом верхнем углу плеера (телефон, планшет, ТВ): часы, сколько осталось
-/// до конца ролика и погода. Видна только когда кнопки плеера скрыты ([visible]).
+/// до конца ролика и погода — каждое включается отдельно. Видна только когда кнопки плеера скрыты ([visible]).
 /// Что показывать — настройки «Плашка в плеере» ([CtPrefs.hud] и соседние).
 ///
 /// Чтобы неподвижная картинка не отпечаталась на OLED-экране, плашка полупрозрачная
@@ -65,6 +65,7 @@ class _CtPlayerHudState extends State<CtPlayerHud> {
   @override
   Widget build(BuildContext context) {
     if (!CtPrefs.hud.value) return const SizedBox.shrink();
+    final showClock = CtPrefs.hudClock.value;
     final showLeft = CtPrefs.hudRemaining.value;
     final showWeather = CtPrefs.hudWeather.value;
 
@@ -99,24 +100,37 @@ class _CtPlayerHudState extends State<CtPlayerHud> {
           child: Text('·', style: style.copyWith(color: Colors.white70)),
         );
 
-    final items = <Widget>[CtClock(style: style)];
-    if (showLeft && leftSec > 0) items.addAll([gap, dot(), gap, Text(ctHudLeft(leftSec), style: style)]);
-    if (showWeather) {
-      items.add(ValueListenableBuilder<CtWeatherNow?>(
-        valueListenable: CtWeather.now,
-        builder: (context, w, _) => w == null
-            ? const SizedBox.shrink()
-            : Row(mainAxisSize: MainAxisSize.min, children: [
-                gap,
-                dot(),
-                gap,
-                CtWeatherBadge(sky: w.sky, day: w.day, size: fs * 1.6, active: widget.visible),
-                SizedBox(width: fs * 0.3),
-                Text(w.tempText, style: style),
-              ]),
-      ));
+    // Каждый элемент включается отдельно: можно оставить, например, только погоду
+    Widget plaque(CtWeatherNow? w) {
+      final parts = <Widget>[
+        if (showClock) CtClock(style: style),
+        if (showLeft && leftSec > 0) Text(ctHudLeft(leftSec), style: style),
+        if (showWeather && w != null)
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            // значок крупнее текста — чтобы анимация была заметна
+            CtWeatherBadge(sky: w.sky, day: w.day, size: fs * 2.2, active: widget.visible),
+            SizedBox(width: fs * 0.25),
+            Text(w.tempText, style: style),
+          ]),
+      ];
+      if (parts.isEmpty) return const SizedBox.shrink();
+      final items = <Widget>[
+        for (var i = 0; i < parts.length; i++) ...[
+          if (i > 0) ...[gap, dot(), gap],
+          parts[i],
+        ],
+      ];
+      return _frame(fs, bg, items);
     }
 
+    if (!showWeather) return plaque(null);
+    return ValueListenableBuilder<CtWeatherNow?>(
+      valueListenable: CtWeather.now,
+      builder: (context, w, _) => plaque(w),
+    );
+  }
+
+  Widget _frame(double fs, int bg, List<Widget> items) {
     return IgnorePointer(
       child: AnimatedOpacity(
         opacity: widget.visible ? 1 : 0,

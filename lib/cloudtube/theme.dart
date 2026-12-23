@@ -135,8 +135,6 @@ RadioThemeData ctRadioTheme(ColorScheme c) => RadioThemeData(
 const ctPaperSurface = Color(0xFFF4EFE6);
 const ctPaperText = Color(0xFF2C251E);
 const ctPaperTerracotta = Color(0xFF8C4A27);
-const ctPaperForest = Color(0xFF3D5A45);
-const ctPaperInk = Color(0xFF2F4858);
 
 final ColorScheme ctSoftScheme = ctLightScheme.copyWith(
   primary: ctPaperText,

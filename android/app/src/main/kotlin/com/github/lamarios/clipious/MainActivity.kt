@@ -27,32 +27,6 @@ import java.nio.ByteBuffer
 class MainActivity : AudioServiceActivity() {
     private var callbackHelper = PipCallbackHelper()
 
-    private fun mediaCaps(): Map<String, Any> {
-        val list = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
-        fun video4k(mime: String): Boolean = list.any { info ->
-            info.supportedTypes.any { it.equals(mime, true) } && try {
-                info.getCapabilitiesForType(mime).videoCapabilities?.isSizeSupported(3840, 2160) == true
-            } catch (_: Exception) { false }
-        }
-        fun audio(mime: String): Boolean = list.any { info -> info.supportedTypes.any { it.equals(mime, true) } }
-        fun tunneling(mime: String): Boolean = list.any { info ->
-            info.supportedTypes.any { it.equals(mime, true) } && try {
-                info.getCapabilitiesForType(mime).isFeatureSupported(android.media.MediaCodecInfo.CodecCapabilities.FEATURE_TunneledPlayback)
-            } catch (_: Exception) { false }
-        }
-        return mapOf(
-            "avc4k" to video4k("video/avc"),
-            "hevc4k" to video4k("video/hevc"),
-            "vp94k" to video4k("video/x-vnd.on2.vp9"),
-            "av14k" to video4k("video/av01"),
-            "mp2" to audio("audio/mpeg-L2"),
-            "ac3" to audio("audio/ac3"),
-            "eac3" to audio("audio/eac3"),
-            "tunnel" to tunneling("video/avc"),
-            "decoders" to list.map { it.name + ":" + it.supportedTypes.joinToString(",") }.take(80)
-        )
-    }
-
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         callbackHelper.configureFlutterEngine(flutterEngine)
@@ -140,19 +114,8 @@ class MainActivity : AudioServiceActivity() {
             }
         }
 
-        // CloudTube: склейка скачанных видео и звука (без перекодирования)
-        // CloudTube: декодеры устройства (caps) и склейка скачанных видео и звука (mux).
-        // Один обработчик на канал: второй setMethodCallHandler на то же имя заменял первый,
-        // и «caps» (4K, звук MP2/AC-3) давно отвечал «не реализовано».
+        // CloudTube: склейка скачанных видео и звука (mux, без перекодирования)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cloudtube/media").setMethodCallHandler { call, result ->
-            if (call.method == "caps") {
-                try {
-                    result.success(mediaCaps())
-                } catch (e: Exception) {
-                    result.error("media", e.message, null)
-                }
-                return@setMethodCallHandler
-            }
             if (call.method != "mux") {
                 result.notImplemented()
                 return@setMethodCallHandler

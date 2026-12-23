@@ -16,7 +16,6 @@ import '../models/media_event.dart';
 part 'tv_player_controls.freezed.dart';
 
 const Duration controlFadeOut = Duration(seconds: 4);
-const Duration throttleDuration = Duration(milliseconds: 250);
 
 final log = Logger('TvPlayerController');
 
@@ -310,7 +309,6 @@ class TvPlayerControlsCubit extends Cubit<TvPlayerControlsState> {
     log.fine('Event: ${event.state}, ${event.type}');
     switch (event.state) {
       case MediaState.buffering:
-        // showControls();
         break;
       case MediaState.loading:
       case MediaState.ready:

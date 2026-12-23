@@ -7,6 +7,7 @@ import 'package:cloudtube/settings/states/settings.dart';
 import 'package:cloudtube/settings/views/screens/settings.dart';
 import 'package:cloudtube/utils.dart';
 import 'package:cloudtube/cloudtube/settings_ui.dart';
+import 'package:cloudtube/cloudtube/hud_settings.dart';
 
 @RoutePage()
 class VideoPlayerSettingsScreen extends StatelessWidget {
@@ -26,7 +27,7 @@ class VideoPlayerSettingsScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(locals.videoPlayer),
       ),
-      body: SafeArea(child:
+      body: SafeArea(child: StatefulBuilder(builder: (context, setLocal) =>
           BlocBuilder<SettingsCubit, SettingsState>(builder: (context, state) {
         var cubit = context.read<SettingsCubit>();
         return DefaultTabController(
@@ -101,6 +102,7 @@ class VideoPlayerSettingsScreen extends StatelessWidget {
                   description: Text(locals.screenControlsExplanation),
                 ),
               ]),
+              ctHudSettingsSection(() => setLocal(() {})),
               SettingsSection(title: Text(locals.seeking), tiles: [
                 SettingsTile(
                   leading: const Icon(Icons.fast_forward),
@@ -166,7 +168,7 @@ class VideoPlayerSettingsScreen extends StatelessWidget {
             ],
           ),
         );
-      })),
+      }))),
     );
   }
 }

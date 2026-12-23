@@ -281,11 +281,7 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
     log.fine('toggle dash');
     var state = this.state.copyWith();
     // saving progress before we reload new video format
-    // saveProgress(videoController?.videoPlayerController?.value.position.inSeconds ?? 0);
     await player.saveProgress(position().inSeconds);
-
-    // disposeControllers();
-
     await settings.toggleDash(!isUsingDash());
 
     emit(state);
@@ -330,8 +326,6 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
     newState = newState.copyWith(startAt: startAt);
     if (newState.video != null || newState.offlineVideo != null) {
       IdedVideo idedVideo = offline ? newState.offlineVideo! : newState.video!;
-      // videoController?.dispose();
-      // videoController = null;
       newState = newState.copyWith(bufferPosition: Duration.zero);
 
       if (startAt == null && !offline) {
@@ -513,7 +507,6 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
             betterPlayerDataSource: betterPlayerDataSource);
         videoController!.addEventsListener(onVideoListener);
         videoController!.setBetterPlayerGlobalKey(newState.key);
-        // isPipSupported = await videoController?.isPictureInPictureSupported() ?? false;
         _startWatch();
       } else {
         try {
@@ -540,8 +533,6 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
 
   @override
   void switchToOfflineVideo(DownloadedVideo v) {
-    // videoController?.exitFullScreen();
-    // disposeControllers();
     emit(state.copyWith(offlineVideo: v));
     playVideo(true);
   }

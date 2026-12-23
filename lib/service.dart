@@ -83,7 +83,6 @@ const urlGetClearHistory = '/api/v1/auth/history';
 const urlAddDeleteHistory = '/api/v1/auth/history/:id';
 
 
-const maxPing = 9007199254740991;
 
 /// Основа запросов: клиент, сборка запроса, разбор ответа. Сами запросы — по разделам
 /// в lib/service/*.dart (раньше всё было в одном файле на 800 строк).
@@ -191,8 +190,6 @@ abstract class ServiceBase {
       rethrow;
     }
   }
-
-  handleErrors(Response response) {}
 
   Map<String, String> getAuthenticationHeaders(Server s) {
     if (s.authToken != null && s.authToken!.isNotEmpty) {

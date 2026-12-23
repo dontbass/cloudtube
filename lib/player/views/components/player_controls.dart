@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/player_hud.dart';
 import 'package:cloudtube/cloudtube/chapters.dart';
 import 'package:cloudtube/cloudtube/theme.dart';
 import 'dart:math';
@@ -347,6 +348,21 @@ class PlayerControls extends StatelessWidget {
                                     duration: animationDuration,
                                     curve: Curves.easeInOutQuad,
                                     delay: const Duration(seconds: 1))),
+                      // часы, остаток и погода — когда кнопки скрыты
+                      if (!isMini && !isPip)
+                        Positioned(
+                          top: 8 + (playerState.fullScreenState == FullScreenState.fullScreen
+                              ? MediaQuery.viewPaddingOf(context).top
+                              : 0),
+                          right: 8 + (playerState.fullScreenState == FullScreenState.fullScreen
+                              ? MediaQuery.viewPaddingOf(context).right
+                              : 0),
+                          child: CtPlayerHud(
+                            visible: !playerState.displayControls,
+                            compact: playerState.fullScreenState != FullScreenState.fullScreen &&
+                                constraints.maxWidth < 600,
+                          ),
+                        ),
                       if (!isMini && !isPip)
                         Positioned(
                             left: 0,

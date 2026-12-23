@@ -21,12 +21,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get trending => 'В тренде';
 
   @override
-  String get noVideoInPlayList => 'Нет видео в плейлисте';
-
-  @override
-  String get removeFromPlayList => 'Удалить из плейлиста';
-
-  @override
   String get deletePlayListQ => 'Удалить плейлист?';
 
   @override
@@ -106,12 +100,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get ok => 'ОК';
 
   @override
-  String get noChannels => 'Нет каналов';
-
-  @override
-  String get noPlaylists => 'Нет плейлистов';
-
-  @override
   String get channels => 'Каналы';
 
   @override
@@ -158,32 +146,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get createNewPlaylist => 'Создать новый плейлист';
 
   @override
-  String nReplies(num count) {
-    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
-      locale: localeName,
-    );
-    final String countString = countNumberFormat.format(count);
-
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$countString repliеs',
-      one: '1 ответ',
-      zero: 'Нет ответов',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get loadMore => 'Загрузить больше';
-
-  @override
-  String get topSorting => 'Лучшие';
-
-  @override
-  String get newSorting => 'Новые';
-
-  @override
   String get streamIsLive => 'Livе';
 
   @override
@@ -191,9 +153,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get selectBrowsingCountry => 'Выберите страну просмотра';
-
-  @override
-  String get showOnStart => 'Выберите, что показывать при запуске приложения';
 
   @override
   String get settings => 'Настройки';
@@ -205,9 +164,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get country => 'Страна';
 
   @override
-  String get whenAppStartsShow => 'Когда приложение запускается, показывать…';
-
-  @override
   String get servers => 'Сервера';
 
   @override
@@ -217,9 +173,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String currentServer(String current) {
     return 'Сейчас используется $current';
   }
-
-  @override
-  String get useSponsorBlock => 'Использовать SponsorBlock';
 
   @override
   String get sponsorBlockDescription =>
@@ -253,9 +206,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get delete => 'Удалить';
 
   @override
-  String get invalidInvidiousServer => 'Неверный сервер Invidious';
-
-  @override
   String get yourServers => 'Ваши сервера';
 
   @override
@@ -272,24 +222,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get publicServers => 'Публичные сервера';
 
   @override
-  String get loadingPublicServer => 'Загрузка публичных серверов';
-
-  @override
-  String get tapToAddServer => 'Нажмите, чтобы добавить сервер в список';
-
-  @override
   String get publicServersError =>
       'Не удалось получить список публичных серверов. Нажмите, чтобы повторить попытку.';
 
   @override
   String get appearance => 'Внешний вид';
-
-  @override
-  String get useDynamicTheme => 'Динамические цвета';
-
-  @override
-  String get useDynamicThemeDescription =>
-      'Используйте цвета Material You (доступно только на Android 12+)';
 
   @override
   String get useDash => 'Использовать DASH';
@@ -445,9 +382,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Проксируя видеопотоки с сервера, вы можете обойти региональные блокировки или блокировки провайдера YouTube';
 
   @override
-  String get pressDownToShowSettings => 'Нажмите вниз для отображения настроек';
-
-  @override
   String get quality => 'Качество';
 
   @override
@@ -493,9 +427,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get followSystem => 'Как в системе';
-
-  @override
-  String get requiresRestart => 'Требуется перезапуск приложения';
 
   @override
   String get appLanguage => 'Язык приложения';
@@ -617,14 +548,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get appLogs => 'Журнал приложения';
 
   @override
-  String get appLogsDescription =>
-      'Получите логи того, что происходит в приложении, может быть полезно при сообщении проблем';
-
-  @override
   String get copyToClipBoard => 'Копировать в буфер обмена';
-
-  @override
-  String get logsCopied => 'Логи скопированы в буфер обмена';
 
   @override
   String get rememberSubtitleLanguage => 'Запомнить язык субтитров';
@@ -779,40 +703,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get download => 'Скачать';
 
   @override
-  String get videoAlreadyDownloaded => 'Видео уже скачано';
-
-  @override
-  String get noDownloadedVideos =>
-      'Загруженных видео нет, найдите, нажмите и удерживайте видео и нажмите на кнопку загрузки на экране видео чтобы его скачать';
-
-  @override
-  String get downloadsPlayAll => 'Смотреть все';
-
-  @override
-  String get videoDownloadStarted => 'Началось скачивание видео';
-
-  @override
-  String get videoFailedDownloadRetry =>
-      'Скачивание не удалось, нажмите чтобы начать заново';
-
-  @override
-  String get videoDownloadAudioOnly => 'Только звук';
-
-  @override
-  String get manageSubscriptions => 'Управление подписками';
-
-  @override
-  String get noSubscriptions =>
-      'Подписок нет, ищите видео и подписывайтесь на любые понравившиеся вам каналы.';
-
-  @override
-  String get youCanSubscribeAgainLater =>
-      'Позже вы сможете снова подписаться на этот канал';
-
-  @override
-  String get unSubscribeQuestion => 'Отписаться?';
-
-  @override
   String get clearHistoryQuestion => 'Очистить историю?';
 
   @override
@@ -835,9 +725,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get home => 'Главная';
-
-  @override
-  String get library => 'Библиотека';
 
   @override
   String get customizeAppLayout => 'Настроить разделы приложения';
@@ -870,21 +757,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get secondsShortForm => 'с';
 
   @override
-  String get videoFilterApplyDateToFilter =>
-      'Фильтровать видео в выбранное время';
-
-  @override
   String get videoFilterDayOfWeek => 'Выберите дни применения фильтров';
 
   @override
   String get videoFilterDayOfWeekDescription =>
       'Вы можете выборочно настроить дни недели и время, в которые будут применяться фильтры, например, для того, чтобы не узнать результаты спортивных мероприятий заранее.';
-
-  @override
-  String get videoFilterStartTime => 'Время начала';
-
-  @override
-  String get videoFilterEndTime => 'Время конца';
 
   @override
   String videoFilterAppliedOn(String selectedDays) {
@@ -904,10 +781,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get notifications => 'Уведомления';
-
-  @override
-  String get notificationsDescription =>
-      'Включите и рассмотрите, о чём вас уведомляют';
 
   @override
   String get enableNotificationDescriptions =>
@@ -939,14 +812,6 @@ class AppLocalizationsRu extends AppLocalizations {
     );
     return 'В ваших подписках $_temp0';
   }
-
-  @override
-  String get askForDisableBatteryOptimizationTitle =>
-      'Необходимо выключить оптимизацию расхода батареи';
-
-  @override
-  String get askForDisableBatteryOptimizationContent =>
-      'Для того чтобы присылать уведомления Clipious требуется запускать фоновые сервисы. Для стабильной работы необходимо чтобы Clipious имел доступ к неограниченному расходу батареи, нажатие на ОК откроет настройки оптимизации расхода батареи.';
 
   @override
   String get askToEnableBackgroundServiceTitle => 'Уведомления отключены';
@@ -1019,32 +884,6 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get foregroundServiceNotificationTitle => 'Мониторинг видео';
-
-  @override
-  String foregroundServiceNotificationContent(String hours) {
-    String _temp0 = intl.Intl.selectLogic(
-      hours,
-      {
-        '1': 'каждый час',
-        '24': 'каждый день',
-        'other': 'каждые $hours часов',
-      },
-    );
-    return 'Проверки на новые видео будут $_temp0';
-  }
-
-  @override
-  String get foregroundServiceUpdatingSubscriptions =>
-      'Проверяются подписки...';
-
-  @override
-  String get foregroundServiceUpdatingPlaylist => 'Проверяются плейлисты...';
-
-  @override
-  String get foregroundServiceUpdatingChannels => 'Проверяются каналы...';
-
-  @override
   String get notificationFrequencySettingsTitle =>
       'Частота проверки новых видео';
 
@@ -1090,14 +929,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Включение DeArrow может значительно снизить быстродействие приложения, так как для каждого видео потребуются дополнительные http-запросы';
 
   @override
-  String get copySettingsAsJson =>
-      'Скопировать настройки в формате JSON в буфер обмена';
-
-  @override
-  String get copySettingsAsJsonDescription =>
-      'Скопировать настройки в формате JSON, чтобы облегчить отладку, если у вас возникнет проблема с приложением и вы решите поднять обсуждение о ней';
-
-  @override
   String get seeking => 'Перемотка';
 
   @override
@@ -1125,20 +956,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get enabled => 'Включено';
 
   @override
-  String get submitFeedback => 'Отправить отзыв';
-
-  @override
-  String get submitFeedbackDescription =>
-      'Нашли ошибку или у вас есть предложение? Используйте этот инструмент, чтобы сделать скриншот приложения, добавить аннотации и отправить отзыв';
-
-  @override
-  String get feedbackDisclaimer =>
-      'Чтобы отправить отзыв, вам понадобится учётная запись GitHub, и ваш скриншот будет отправлен в Imgur анонимно.';
-
-  @override
-  String get feedbackScreenshotError => 'Ошибка при загрузке скриншота в Imgur';
-
-  @override
   String get channelSortByNewest => 'Новейшие';
 
   @override
@@ -1161,10 +978,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get addBasicAuth => 'Добавить Базовую Аутентификацию';
-
-  @override
-  String get addBasicAuthExplanation =>
-      'Если ваш сервер требует базовой HTTP-аутентификации, добавьте информацию сдесь. Это не информация о вашем аккаунте invidious';
 
   @override
   String get addHeader => 'Добавить заголовок';
@@ -1207,13 +1020,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get copyToDownloadFolder => 'Скопировано в загрузучную папку';
 
   @override
-  String get fileCopiedToDownloadFolder =>
-      'Файл скопирован в загрузучную папку';
-
-  @override
-  String get videoDeleted => 'Видео удалено';
-
-  @override
   String get sleepTimer => 'Таймер сна';
 
   @override
@@ -1242,22 +1048,10 @@ class AppLocalizationsRu extends AppLocalizations {
       'Когда вы смотрите видео на полном экране, вертикальные проведения слева или справа будут менять яркость или громкость';
 
   @override
-  String get retry => 'Попробовать снова';
-
-  @override
   String get forceTvUi => 'Принудительный интерфейс телевизора';
 
   @override
   String get forceTvUiExplanation =>
       'Принудительное использование интерфейса телевизора, что может быть полезно для устройств, не имеющих системной конфигурации leanback. Требуется перезапуск';
 
-  @override
-  String get noPublicServers => 'Нет общедоступных серверов';
-
-  @override
-  String get tapToSeeHow => 'Нажмите чтобы увидеть, как хостить свой';
-
-  @override
-  String get referToInvidiousWebsiteForHostingInstructions =>
-      'Обратитесь к сайту Invidious за инструкциями по размещению invidious';
 }

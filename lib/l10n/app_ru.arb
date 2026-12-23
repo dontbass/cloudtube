@@ -15,14 +15,6 @@
   "@popular": {
     "description": "Popular videos title"
   },
-  "noVideoInPlayList": "Нет видео в плейлисте",
-  "@noVideoInPlayList": {
-    "description": "When no videos in the playlist"
-  },
-  "removeFromPlayList": "Удалить из плейлиста",
-  "@removeFromPlayList": {
-    "description": "Menu item description to show remove a video from a playlist"
-  },
   "deletePlayListQ": "Удалить плейлист?",
   "@deletePlayListQ": {
     "description": "Ask user to delete a playlist"
@@ -108,14 +100,6 @@
   "@ok": {
     "description": "Ok"
   },
-  "noChannels": "Нет каналов",
-  "@noChannels": {
-    "description": "when there are no channels to display"
-  },
-  "noPlaylists": "Нет плейлистов",
-  "@noPlaylists": {
-    "description": "when there are no playlists to display"
-  },
   "channels": "Каналы",
   "@channels": {
     "description": "Channels label"
@@ -156,28 +140,6 @@
   "@createNewPlaylist": {
     "description": "Button label to create a new playlist when the user wants to add a video to a playlist"
   },
-  "nReplies": "{count, plural, =0{Нет ответов} =1{1 ответ} other{{count} repliеs}}",
-  "@nReplies": {
-    "description": "number of replies to a comment",
-    "placeholders": {
-      "count": {
-        "type": "num",
-        "format": "compact"
-      }
-    }
-  },
-  "loadMore": "Загрузить больше",
-  "@loadMore": {
-    "description": "CTA to load more"
-  },
-  "topSorting": "Лучшие",
-  "@topSorting": {
-    "description": "Content sorting: top"
-  },
-  "newSorting": "Новые",
-  "@newSorting": {
-    "description": "Content sorting: new"
-  },
   "streamIsLive": "Livе",
   "@streamIsLive": {
     "description": "Label when a video is a live stream"
@@ -197,10 +159,6 @@
   "country": "Страна",
   "@country": {
     "description": "Country label"
-  },
-  "whenAppStartsShow": "Когда приложение запускается, показывать…",
-  "@whenAppStartsShow": {
-    "description": "Setting title for selecting the screen to show on start"
   },
   "servers": "Сервера",
   "@servers": {
@@ -246,10 +204,6 @@
   "@delete": {
     "description": "Delete label"
   },
-  "invalidInvidiousServer": "Неверный сервер Invidious",
-  "@invalidInvidiousServer": {
-    "description": "Error when the user tries to add a server that is not a proper or reachable invidious server"
-  },
   "yourServers": "Ваши сервера",
   "@yourServers": {
     "description": "Your servers label"
@@ -266,25 +220,9 @@
   "@publicServers": {
     "description": "Public servers label"
   },
-  "loadingPublicServer": "Загрузка публичных серверов",
-  "@loadingPublicServer": {
-    "description": "Message telling users the app is loading the list of public servers"
-  },
-  "tapToAddServer": "Нажмите, чтобы добавить сервер в список",
-  "@tapToAddServer": {
-    "description": "public server description"
-  },
   "appearance": "Внешний вид",
   "@appearance": {
     "description": "Settings category title"
-  },
-  "useDynamicTheme": "Динамические цвета",
-  "@useDynamicTheme": {
-    "description": ""
-  },
-  "useDynamicThemeDescription": "Используйте цвета Material You (доступно только на Android 12+)",
-  "@useDynamicThemeDescription": {
-    "description": ""
   },
   "useDash": "Использовать DASH",
   "@useDash": {
@@ -308,10 +246,6 @@
   "@selectBrowsingCountry": {
     "description": "Select country for trending content"
   },
-  "showOnStart": "Выберите, что показывать при запуске приложения",
-  "@showOnStart": {
-    "description": "Title of dialog asking which screen the users prefers to see"
-  },
   "currentServer": "Сейчас используется {current}",
   "@currentServer": {
     "description": "Which server the user is currently using",
@@ -320,10 +254,6 @@
         "type": "String"
       }
     }
-  },
-  "useSponsorBlock": "Использовать SponsorBlock",
-  "@useSponsorBlock": {
-    "description": "label for sponsorblock checkbox"
   },
   "sponsorBlockDescription": "Пропускать спонсорские сегменты, представленные сообществом",
   "@sponsorBlockDescription": {
@@ -479,10 +409,6 @@
   "@sponsorBlockCategoryFillerDescription": {
     "description": "Sponsorblock 'Filler' Category description"
   },
-  "pressDownToShowSettings": "Нажмите вниз для отображения настроек",
-  "@pressDownToShowSettings": {
-    "description": "Instruction on how to show video settings when playing a video on TV"
-  },
   "quality": "Качество",
   "@quality": {
     "description": "Name of TV ui video settings"
@@ -550,10 +476,6 @@
   "followSystem": "Как в системе",
   "@followSystem": {
     "description": "Follow system label"
-  },
-  "requiresRestart": "Требуется перезапуск приложения",
-  "@requiresRestart": {
-    "description": "Requires app restart label"
   },
   "appLanguage": "Язык приложения",
   "@appLanguage": {
@@ -759,10 +681,6 @@
   "@download": {
     "description": "A single download or CTA for downloading a video"
   },
-  "downloadsPlayAll": "Смотреть все",
-  "@downloadsPlayAll": {
-    "description": "Button to play all downloaded videos"
-  },
   "redirectInvidiousLink": "Поделиться перенаправляющей ссылкой Invidious",
   "@redirectInvidiousLink": {
     "description": "asking user to share redirecting invidious link"
@@ -815,44 +733,8 @@
   "@downloads": {
     "description": "Downloads"
   },
-  "videoAlreadyDownloaded": "Видео уже скачано",
-  "@videoAlreadyDownloaded": {
-    "description": "Message when a user tries to download a video he already has"
-  },
-  "noDownloadedVideos": "Загруженных видео нет, найдите, нажмите и удерживайте видео и нажмите на кнопку загрузки на экране видео чтобы его скачать",
-  "@noDownloadedVideos": {
-    "description": "Message showing when the user goes to the download screen but there are no offline videos."
-  },
-  "videoDownloadStarted": "Началось скачивание видео",
-  "@videoDownloadStarted": {
-    "description": "Message when a video starts being downloaded"
-  },
-  "videoFailedDownloadRetry": "Скачивание не удалось, нажмите чтобы начать заново",
-  "@videoFailedDownloadRetry": {
-    "description": "Shown on download manager when a download fails and prompt the user to retry"
-  },
-  "manageSubscriptions": "Управление подписками",
-  "@manageSubscriptions": {
-    "description": "Title of manage subscriptions page"
-  },
-  "noSubscriptions": "Подписок нет, ищите видео и подписывайтесь на любые понравившиеся вам каналы.",
-  "@noSubscriptions": {
-    "description": "Message when the user has no subs"
-  },
-  "youCanSubscribeAgainLater": "Позже вы сможете снова подписаться на этот канал",
-  "@youCanSubscribeAgainLater": {
-    "description": "Text for the unscubscribe confirmation dialog"
-  },
-  "unSubscribeQuestion": "Отписаться?",
-  "@unSubscribeQuestion": {
-    "description": "Title for dialog if a user wants to unsubscribe in the subscribtion management screen"
-  },
   "clearHistoryQuestion": "Очистить историю?",
   "@clearHistoryQuestion": {},
-  "videoDownloadAudioOnly": "Только звук",
-  "@videoDownloadAudioOnly": {
-    "description": "Label for toggle to download audio only "
-  },
   "appLogs": "Журнал приложения",
   "@appLogs": {
     "description": "Title for settings that leads to application logs"
@@ -869,10 +751,6 @@
   "@history": {
     "description": "User view history label"
   },
-  "logsCopied": "Логи скопированы в буфер обмена",
-  "@logsCopied": {
-    "description": "Message to tell user that logs have been copied to the clipboard"
-  },
   "lockFullScreenToLandscape": "Блокировка полноэкранной ориентации к пропорциям видео",
   "@lockFullScreenToLandscape": {
     "description": "Title to force full screen to landscape"
@@ -885,10 +763,6 @@
   "@clearHistoryQuestionExplanation": {
     "description": "Message for dialog before clearing full viewing history"
   },
-  "appLogsDescription": "Получите логи того, что происходит в приложении, может быть полезно при сообщении проблем",
-  "@appLogsDescription": {
-    "description": "Description of the app log settings"
-  },
   "fillFullscreen": "Увеличивать видео за рамки экрана",
   "@fillFullscreen": {
     "description": "Title to maximize video to fit screen"
@@ -900,10 +774,6 @@
   "videoFiltered": "Видео отфильтровано по следующим причинам:",
   "@videoFiltered": {
     "description": "Label shown on video list when it is filtered out"
-  },
-  "library": "Библиотека",
-  "@library": {
-    "description": "Name for user library"
   },
   "navigationBarStyle": "Стиль панели навигации",
   "@navigationBarStyle": {
@@ -952,18 +822,6 @@
   "distractionFreeModeDescription": "Отключить комментарии и рекомендации",
   "@distractionFreeModeDescription": {
     "description": "Description for distraction free mode"
-  },
-  "askForDisableBatteryOptimizationTitle": "Необходимо выключить оптимизацию расхода батареи",
-  "@askForDisableBatteryOptimizationTitle": {
-    "description": "Title for the dialog asking the user to turn off disabling battery optimization when turning on notifications"
-  },
-  "askForDisableBatteryOptimizationContent": "Для того чтобы присылать уведомления CloudTube требуется запускать фоновые сервисы. Для стабильной работы необходимо чтобы CloudTube имел доступ к неограниченному расходу батареи, нажатие на ОК откроет настройки оптимизации расхода батареи.",
-  "@askForDisableBatteryOptimizationContent": {
-    "description": "Content for the dialog asking the user to turn off disabling battery optimization when turning on notifications"
-  },
-  "notificationsDescription": "Включите и рассмотрите, о чём вас уведомляют",
-  "@notificationsDescription": {
-    "description": "Setting description for notifications"
   },
   "subscriptionNotificationTitle": "Новые видео из ваших подписок",
   "@subscriptionNotificationTitle": {
@@ -1031,10 +889,6 @@
       }
     }
   },
-  "videoFilterApplyDateToFilter": "Фильтровать видео в выбранное время",
-  "@videoFilterApplyDateToFilter": {
-    "description": "Label for switch to allow user to customize video filter and set days of week and time to them"
-  },
   "to": "До",
   "@to": {
     "description": "To word as in 'From xx To xx')"
@@ -1046,10 +900,6 @@
   "videoFilterDayOfWeekDescription": "Вы можете выборочно настроить дни недели и время, в которые будут применяться фильтры, например, для того, чтобы не узнать результаты спортивных мероприятий заранее.",
   "@videoFilterDayOfWeekDescription": {
     "description": ""
-  },
-  "videoFilterStartTime": "Время начала",
-  "@videoFilterStartTime": {
-    "description": "Title for filter start time"
   },
   "deletePlaylistNotificationContent": "Вы больше не будете получать уведомления от этого плейлиста.",
   "@deletePlaylistNotificationContent": {
@@ -1095,14 +945,6 @@
   "@deletePlaylistNotificationTitle": {
     "description": "Title for dialog to confirm whether to delete playlist notifications"
   },
-  "videoFilterEndTime": "Время конца",
-  "@videoFilterEndTime": {
-    "description": "Title for filter end time"
-  },
-  "foregroundServiceUpdatingSubscriptions": "Проверяются подписки...",
-  "@foregroundServiceUpdatingSubscriptions": {
-    "description": "Foreground service notification text when checking for new subscription videos"
-  },
   "secondsShortForm": "с",
   "@secondsShortForm": {
     "description": "Short form for the word seconds"
@@ -1125,10 +967,6 @@
       }
     }
   },
-  "foregroundServiceNotificationTitle": "Мониторинг видео",
-  "@foregroundServiceNotificationTitle": {
-    "description": "Title for the foreground service running notification when the user wants to receive notifications"
-  },
   "otherNotifications": "Другие источники уведомлений (значки с колокольчиком)",
   "@otherNotifications": {
     "description": "Title for settings section in the notification settings"
@@ -1141,25 +979,9 @@
       "format": "compact"
     }
   },
-  "foregroundServiceNotificationContent": "Проверки на новые видео будут {hours, select, 1{каждый час} 24{каждый день} other{каждые {hours} часов}}",
-  "@foregroundServiceNotificationContent": {
-    "description": "Content for the foreground service running notification when the user wants to receive notifications",
-    "hours": {
-      "type": "num",
-      "format": "compact"
-    }
-  },
-  "foregroundServiceUpdatingChannels": "Проверяются каналы...",
-  "@foregroundServiceUpdatingChannels": {
-    "description": "Foreground service notification text when checking for new channel videos"
-  },
   "notificationFrequencySettingsDescription": "Насколько часто приложение будет проверять наличие новых видео",
   "@notificationFrequencySettingsDescription": {
     "description": "Description for frequency settings"
-  },
-  "foregroundServiceUpdatingPlaylist": "Проверяются плейлисты...",
-  "@foregroundServiceUpdatingPlaylist": {
-    "description": "Foreground service notification text when checking for new playlist videos"
   },
   "subscriptionNotificationContent": "В ваших подписках {count, plural, =0{нет новых видео} =1{появилось 1 новое видео} other{появилось {count} новых видео}}",
   "@subscriptionNotificationContent": {
@@ -1194,14 +1016,6 @@
   "deArrowReplaceThumbnailsDescription": "Замените превью видео в дополнение к заголовкам",
   "@deArrowReplaceThumbnailsDescription": {
     "description": "Description for DeArrow setting switch"
-  },
-  "copySettingsAsJsonDescription": "Скопировать настройки в формате JSON, чтобы облегчить отладку, если у вас возникнет проблема с приложением и вы решите поднять обсуждение о ней",
-  "@copySettingsAsJsonDescription": {
-    "description": ""
-  },
-  "copySettingsAsJson": "Скопировать настройки в формате JSON в буфер обмена",
-  "@copySettingsAsJson": {
-    "description": "title for settings sections to allow users to copy their settings as json to make debugging easier"
   },
   "skipStepDescription": "Количество секунд для перемотки двойным нажатием",
   "@skipStepDescription": {
@@ -1313,22 +1127,6 @@
   "@searchUploadDate": {
     "description": "Filter search result by upload date"
   },
-  "feedbackScreenshotError": "Ошибка при загрузке скриншота в Imgur",
-  "@feedbackScreenshotError": {
-    "description": "Title for dialog if something goes wrong while uploading feedback screenshot"
-  },
-  "submitFeedbackDescription": "Нашли ошибку или у вас есть предложение? Используйте этот инструмент, чтобы сделать скриншот приложения, добавить аннотации и отправить отзыв",
-  "@submitFeedbackDescription": {
-    "description": "Setting tile descriptions for feedback submission"
-  },
-  "submitFeedback": "Отправить отзыв",
-  "@submitFeedback": {
-    "description": "Title for settings to submit feed back through the app"
-  },
-  "feedbackDisclaimer": "Чтобы отправить отзыв, вам понадобится учётная запись GitHub, и ваш скриншот будет отправлен в Imgur анонимно.",
-  "@feedbackDisclaimer": {
-    "description": "Content of dialog shown before submitting feedback to make sure the user is ok whith where the data is going"
-  },
   "returnYoutubeUrlValidation": "Ссылка должна начинаться с http:// или с https://",
   "@returnYoutubeUrlValidation": {
     "description": "error message for invalid custom url for return to youtube"
@@ -1363,12 +1161,8 @@
   "@setTimer": {},
   "cancelSleepTimer": "Отменить таймер сна",
   "@cancelSleepTimer": {},
-  "retry": "Попробовать снова",
-  "@retry": {},
   "addBasicAuth": "Добавить Базовую Аутентификацию",
   "@addBasicAuth": {},
-  "addBasicAuthExplanation": "Если ваш сервер требует базовой HTTP-аутентификации, добавьте информацию сдесь. Это не информация о вашем аккаунте invidious",
-  "@addBasicAuthExplanation": {},
   "addHeader": "Добавить заголовок",
   "@addHeader": {},
   "advancedConfiguration": "Расширенная Конфигурация",
@@ -1391,10 +1185,6 @@
   "@serverUnreachable": {},
   "copyToDownloadFolder": "Скопировано в загрузучную папку",
   "@copyToDownloadFolder": {},
-  "fileCopiedToDownloadFolder": "Файл скопирован в загрузучную папку",
-  "@fileCopiedToDownloadFolder": {},
-  "videoDeleted": "Видео удалено",
-  "@videoDeleted": {},
   "premieresIn": "Премьера в {formattedDuration}",
   "@premieresIn": {},
   "screenControls": "Контроль экрана",
@@ -1403,12 +1193,6 @@
   "@screenControlsExplanation": {},
   "wrongThumbnailConfiguration": "Сервер работает, но сконфигурирован некорректно, миниатюры видео и каналов не будут отображаться правильно. Выключите проверку конфигурации сервера если вы согласны с этим, в противном случая починить свой сервер",
   "@wrongThumbnailConfiguration": {},
-  "noPublicServers": "Нет общедоступных серверов",
-  "@noPublicServers": {},
-  "tapToSeeHow": "Нажмите чтобы увидеть, как хостить свой",
-  "@tapToSeeHow": {},
-  "referToInvidiousWebsiteForHostingInstructions": "Обратитесь к сайту Invidious за инструкциями по размещению invidious",
-  "@referToInvidiousWebsiteForHostingInstructions": {},
   "forceTvUi": "Принудительный интерфейс телевизора",
   "@forceTvUi": {},
   "forceTvUiExplanation": "Принудительное использование интерфейса телевизора, что может быть полезно для устройств, не имеющих системной конфигурации leanback. Требуется перезапуск",

@@ -15,14 +15,6 @@
   "@trending": {
     "description": "Trending videos title"
   },
-  "noVideoInPlayList": "No video in playlist",
-  "@noVideoInPlayList": {
-    "description": "When no videos in the playlist"
-  },
-  "removeFromPlayList": "Remove from playlist",
-  "@removeFromPlayList": {
-    "description": "Menu item description to show remove a video from a playlist"
-  },
   "deletePlayListQ": "Delete Playlist?",
   "@deletePlayListQ": {
     "description": "Ask user to delete a playlist"
@@ -120,14 +112,6 @@
   "@ok": {
     "description": "Ok"
   },
-  "noChannels": "No channels",
-  "@noChannels": {
-    "description": "when there are no channels to display"
-  },
-  "noPlaylists": "No playlists",
-  "@noPlaylists": {
-    "description": "when there are no playlists to display"
-  },
   "channels": "Channels",
   "@channels": {
     "description": "Channels label"
@@ -184,28 +168,6 @@
   "@createNewPlaylist": {
     "description": "Button label to create a new playlist when the user wants to add a video to a playlist"
   },
-  "nReplies": "{count, plural, =0{No replies} =1{1 reply} other{{count} replies}}",
-  "@nReplies": {
-    "description": "number of replies to a comment",
-    "placeholders": {
-      "count": {
-        "type": "num",
-        "format": "compact"
-      }
-    }
-  },
-  "loadMore": "Load more",
-  "@loadMore": {
-    "description": "CTA to load more"
-  },
-  "topSorting": "Top",
-  "@topSorting": {
-    "description": "Content sorting: top"
-  },
-  "newSorting": "New",
-  "@newSorting": {
-    "description": "Content sorting: new"
-  },
   "streamIsLive": "Live",
   "@streamIsLive": {
     "description": "Label when a video is a live stream"
@@ -218,10 +180,6 @@
   "@selectBrowsingCountry": {
     "description": "Select country for trending content"
   },
-  "showOnStart": "Select what to show when the app starts",
-  "@showOnStart": {
-    "description": "Title of dialog asking which screen the users prefers to see"
-  },
   "settings": "Settings",
   "@settings": {
     "description": "Settings title"
@@ -233,10 +191,6 @@
   "country": "Country",
   "@country": {
     "description": "Country label"
-  },
-  "whenAppStartsShow": "When the app starts, show…",
-  "@whenAppStartsShow": {
-    "description": "Setting title for selecting the screen to show on start"
   },
   "servers": "Servers",
   "@servers": {
@@ -254,10 +208,6 @@
         "type": "String"
       }
     }
-  },
-  "useSponsorBlock": "Use SponsorBlock",
-  "@useSponsorBlock": {
-    "description": "label for sponsorblock checkbox"
   },
   "sponsorBlockDescription": "Skip sponsor segments submitted by the community",
   "@sponsorBlockDescription": {
@@ -299,10 +249,6 @@
   "@delete": {
     "description": "Delete label"
   },
-  "invalidInvidiousServer": "Invalid Invidious server",
-  "@invalidInvidiousServer": {
-    "description": "Error when the user tries to add a server that is not a proper or reachable invidious server"
-  },
   "yourServers": "Your servers",
   "@yourServers": {
     "description": "Your servers label"
@@ -323,14 +269,6 @@
   "@publicServers": {
     "description": "Public servers label"
   },
-  "loadingPublicServer": "Loading public servers",
-  "@loadingPublicServer": {
-    "description": "Message telling users the app is loading the list of public servers"
-  },
-  "tapToAddServer": "Tap to add server to your list",
-  "@tapToAddServer": {
-    "description": "public server description"
-  },
   "publicServersError": "Could not fetch list of public servers. Tap to retry.",
   "@publicServersError": {
     "description": "Error message when trying to get public servers but it failed"
@@ -338,14 +276,6 @@
   "appearance": "Appearance",
   "@appearance": {
     "description": "Settings category title"
-  },
-  "useDynamicTheme": "Dynamic colors",
-  "@useDynamicTheme": {
-    "description": ""
-  },
-  "useDynamicThemeDescription": "Use Material You colors (only available on Android 12+)",
-  "@useDynamicThemeDescription": {
-    "description": ""
   },
   "useDash": "Use DASH",
   "@useDash": {
@@ -525,10 +455,6 @@
   "@useProxyDescription": {
     "description": "Description for the use proxy settings"
   },
-  "pressDownToShowSettings": "Press down to show settings",
-  "@pressDownToShowSettings": {
-    "description": "Instruction on how to show video settings when playing a video on TV"
-  },
   "quality": "Quality",
   "@quality": {
     "description": "Name of TV ui video settings"
@@ -588,10 +514,6 @@
   "followSystem": "Follow system",
   "@followSystem": {
     "description": "Follow system label"
-  },
-  "requiresRestart": "Requires app restart",
-  "@requiresRestart": {
-    "description": "Requires app restart label"
   },
   "appLanguage": "App language",
   "@appLanguage": {
@@ -731,17 +653,9 @@
   "@appLogs": {
     "description": "Title for settings that leads to application logs"
   },
-  "appLogsDescription": "Get logs of what is happening in the application, can be useful to report issues",
-  "@appLogsDescription": {
-    "description": "Description of the app log settings"
-  },
   "copyToClipBoard": "Copy to clipboard",
   "@copyToClipBoard": {
     "description": "Text to copy something to clipboard"
-  },
-  "logsCopied": "Logs copied to clipboard",
-  "@logsCopied": {
-    "description": "Message to tell user that logs have been copied to the clipboard"
   },
   "rememberSubtitleLanguage": "Remember subtitles language",
   "@rememberSubtitleLanguage": {
@@ -937,46 +851,6 @@
   "@download": {
     "description": "A single download or CTA for downloading a video"
   },
-  "videoAlreadyDownloaded": "Video already downloaded",
-  "@videoAlreadyDownloaded": {
-    "description": "Message when a user tries to download a video he already has"
-  },
-  "noDownloadedVideos": "No downloaded videos, browse, long press on a video in a list or tap the download button on a video screen to download",
-  "@noDownloadedVideos": {
-    "description": "Message showing when the user goes to the download screen but there are no offline videos."
-  },
-  "downloadsPlayAll": "Play all",
-  "@downloadsPlayAll": {
-    "description": "Button to play all downloaded videos"
-  },
-  "videoDownloadStarted": "Video download started",
-  "@videoDownloadStarted": {
-    "description": "Message when a video starts being downloaded"
-  },
-  "videoFailedDownloadRetry": "Download failed, tap to retry",
-  "@videoFailedDownloadRetry": {
-    "description": "Shown on download manager when a download fails and prompt the user to retry"
-  },
-  "videoDownloadAudioOnly": "Audio only",
-  "@videoDownloadAudioOnly": {
-    "description": "Label for toggle to download audio only "
-  },
-  "manageSubscriptions": "Manage Subscriptions",
-  "@manageSubscriptions": {
-    "description": "Title of manage subscriptions page"
-  },
-  "noSubscriptions": "No subscriptions, browse videos and subscribe to any channel you like.",
-  "@noSubscriptions": {
-    "description": "Message when the user has no subs"
-  },
-  "youCanSubscribeAgainLater": "You can subscribe to this channel again later",
-  "@youCanSubscribeAgainLater": {
-    "description": "Text for the unscubscribe confirmation dialog"
-  },
-  "unSubscribeQuestion": "Unsubscribe ?",
-  "@unSubscribeQuestion": {
-    "description": "Title for dialog if a user wants to unsubscribe in the subscribtion management screen"
-  },
   "clearHistoryQuestion": "Clear history ?",
   "@clearHistoryQuestion": {},
   "clearHistoryQuestionExplanation": "This will clear your viewing history of your account on the Invidious instance you use. This cannot be undone.",
@@ -1002,10 +876,6 @@
   "home": "Home",
   "@home": {
     "description": "Label for Home browsing tab"
-  },
-  "library": "Library",
-  "@library": {
-    "description": "Name for user library"
   },
   "customizeAppLayout": "Customize app sections",
   "@customizeAppLayout": {
@@ -1043,10 +913,6 @@
   "@secondsShortForm": {
     "description": "Short form for the word seconds"
   },
-  "videoFilterApplyDateToFilter": "Filter videos on given times",
-  "@videoFilterApplyDateToFilter": {
-    "description": "Label for switch to allow user to customize video filter and set days of week and time to them"
-  },
   "videoFilterDayOfWeek": "Select days to apply filters",
   "@videoFilterDayOfWeek": {
     "description": "Title for day selection for the filter"
@@ -1054,14 +920,6 @@
   "videoFilterDayOfWeekDescription": "You can selectively choose days of the week and time to which the filters apply to, for example, avoid sport events spoilers.",
   "@videoFilterDayOfWeekDescription": {
     "description": ""
-  },
-  "videoFilterStartTime": "Start time",
-  "@videoFilterStartTime": {
-    "description": "Title for filter start time"
-  },
-  "videoFilterEndTime": "End time",
-  "@videoFilterEndTime": {
-    "description": "Title for filter end time"
   },
   "videoFilterAppliedOn": "Applied on {selectedDays}",
   "@videoFilterAppliedOn": {
@@ -1099,10 +957,6 @@
   "@notifications": {
     "description": "Notification settings title"
   },
-  "notificationsDescription": "Enable and review what you are notified about",
-  "@notificationsDescription": {
-    "description": "Setting description for notifications"
-  },
   "enableNotificationDescriptions": "Runs foreground service to check and notify you on the changes you are monitoring",
   "@enableNotificationDescriptions": {
     "description": ""
@@ -1128,14 +982,6 @@
         "format": "compact"
       }
     }
-  },
-  "askForDisableBatteryOptimizationTitle": "Disabling battery optimization required",
-  "@askForDisableBatteryOptimizationTitle": {
-    "description": "Title for the dialog asking the user to turn off disabling battery optimization when turning on notifications"
-  },
-  "askForDisableBatteryOptimizationContent": "In order to send notification CloudTube needs to run a background service. For it to run smoothly it is required that CloudTube is given unrestricted battery usage, tapping ok will open the battery optimization settings.",
-  "@askForDisableBatteryOptimizationContent": {
-    "description": "Content for the dialog asking the user to turn off disabling battery optimization when turning on notifications"
   },
   "askToEnableBackgroundServiceTitle": "Notifications turned off",
   "@askToEnableBackgroundServiceTitle": {
@@ -1213,30 +1059,6 @@
       }
     }
   },
-  "foregroundServiceNotificationTitle": "Video monitoring",
-  "@foregroundServiceNotificationTitle": {
-    "description": "Title for the foreground service running notification when the user wants to receive notifications"
-  },
-  "foregroundServiceNotificationContent": "Will check for new videos once {hours, select, 1{per hour} 24{a day} other{every {hours} hours}}",
-  "@foregroundServiceNotificationContent": {
-    "description": "Content for the foreground service running notification when the user wants to receive notifications",
-    "hours": {
-      "type": "num",
-      "format": "compact"
-    }
-  },
-  "foregroundServiceUpdatingSubscriptions": "Checking subscriptions...",
-  "@foregroundServiceUpdatingSubscriptions": {
-    "description": "Foreground service notification text when checking for new subscription videos"
-  },
-  "foregroundServiceUpdatingPlaylist": "Checking playlists...",
-  "@foregroundServiceUpdatingPlaylist": {
-    "description": "Foreground service notification text when checking for new playlist videos"
-  },
-  "foregroundServiceUpdatingChannels": "Checking channels...",
-  "@foregroundServiceUpdatingChannels": {
-    "description": "Foreground service notification text when checking for new channel videos"
-  },
   "notificationFrequencySettingsTitle": "New video check frequency",
   "@notificationFrequencySettingsTitle": {
     "description": "Title for frequency settings"
@@ -1281,14 +1103,6 @@
   "@deArrowWarning": {
     "description": "Warning message when the user enables DeArrow"
   },
-  "copySettingsAsJson": "Copy settings as JSON to clipboard",
-  "@copySettingsAsJson": {
-    "description": "title for settings sections to allow users to copy their settings as json to make debugging easier"
-  },
-  "copySettingsAsJsonDescription": "Copy the settings as JSON to help debugging if you encounter an issue with the app and decide to raise an issue",
-  "@copySettingsAsJsonDescription": {
-    "description": ""
-  },
   "seeking": "Seeking",
   "@seeking": {
     "description": "category for settings related to seeking in a video"
@@ -1321,22 +1135,6 @@
   "@enabled": {
     "description": "Text to show something is enabled"
   },
-  "submitFeedback": "Submit feedback",
-  "@submitFeedback": {
-    "description": "Title for settings to submit feed back through the app"
-  },
-  "submitFeedbackDescription": "Found a bug or have a suggestion? Use this tool to take screenshot of the app, annotate and submit feedback",
-  "@submitFeedbackDescription": {
-    "description": "Setting tile descriptions for feedback submission"
-  },
-  "feedbackDisclaimer": "To submit feedback you will need a GitHub account and your screenshot will be submitted to Imgur anonymously.",
-  "@feedbackDisclaimer": {
-    "description": "Content of dialog shown before submitting feedback to make sure the user is ok whith where the data is going"
-  },
-  "feedbackScreenshotError": "Error while uploading screenshot to Imgur",
-  "@feedbackScreenshotError": {
-    "description": "Title for dialog if something goes wrong while uploading feedback screenshot"
-  },
   "channelSortByNewest": "Newest",
   "@channelSortByNewest": {
     "description": "Sort channel videos from newest to oldest"
@@ -1360,7 +1158,6 @@
   "both": "Both",
   "refresh": "Refresh",
   "addBasicAuth": "Add Basic Authentication",
-  "addBasicAuthExplanation": "If your server requires basic HTTP authentication, add the details below. These are not your invidious account details",
   "addHeader": "Add header",
   "advancedConfiguration": "Advanced Configuration",
   "customHeaders": "Custom headers",
@@ -1373,8 +1170,6 @@
   "openWikiLink": "Open wiki for help",
   "serverUnreachable": "Server is unreachable, or is not a valid invidious server",
   "copyToDownloadFolder": "Copy to download folder",
-  "fileCopiedToDownloadFolder": "File copied to download folder",
-  "videoDeleted": "Video deleted",
   "sleepTimer": "Sleep timer",
   "stopTheVideo": "Stop the video",
   "stopTheVideoExplanation": "If enabled, the video will be closed, if disabled the video will be simply paused",
@@ -1383,10 +1178,6 @@
   "premieresIn": "Premieres in {formattedDuration}",
   "screenControls": "Screen controls",
   "screenControlsExplanation": "When watching a video in full screen, Vertically dragging from the left or the right will adjust the brightness or volume respectively",
-  "retry": "Retry",
   "forceTvUi": "Force TV interface",
-  "forceTvUiExplanation": "Force the interface to be the TV experience, can be useful for some devices that do not have the leanback system config. App restart required",
-  "noPublicServers": "No public servers are available",
-  "tapToSeeHow": "Tap to see how to host your own",
-  "referToInvidiousWebsiteForHostingInstructions": "Refer to Invidious website for instructions on how to host invidious"
+  "forceTvUiExplanation": "Force the interface to be the TV experience, can be useful for some devices that do not have the leanback system config. App restart required"
 }

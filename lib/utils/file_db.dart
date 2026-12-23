@@ -103,14 +103,6 @@ class FileDB extends IDbClient {
     return next;
   }
 
-  Future<void> updateGenericSettings(FileDbGenericSettings settings) => _modify((s) {
-        s
-          ..server = settings.server
-          ..subscriptionNotifications = settings.subscriptionNotifications
-          ..locale = settings.locale
-          ..settings = settings.settings;
-      });
-
   Future<FileDbGenericSettings> getGenericSettings() async {
     File f = await _openAppFile(_genericSettings);
     var content = await _readFileAsMap(f);

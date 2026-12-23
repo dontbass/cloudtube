@@ -2,6 +2,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 part 'settings.g.dart';
 
+const sponsorBlockPrefix = 'sponsor-block-';
 const browsingCountry = 'browsing-country';
 const dynamicTheme = 'dynamic-theme';
 const useDashSettingName = 'use-dash';

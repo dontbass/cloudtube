@@ -1,28 +1,47 @@
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 
+import '../router.dart';
 import '../settings/views/tv/screens/settings.dart' as tvs;
+import '../utils/views/components/select_list_dialog.dart';
+import 'player_hud.dart';
 import 'prefs.dart';
 import 'settings_ui.dart';
 import 'weather.dart';
 import 'weather_city_page.dart';
 
-/// Настройки плашки в плеере (часы, остаток ролика, погода): телефон и планшет.
-/// [changed] — перерисовать экран настроек (значения хранятся в [CtPrefs]).
+const _weatherHint = 'На плашке и на заставке во время паузы';
+
+/// Настройки плашки в плеере (часы, остаток ролика, погода) и заставки на паузе:
+/// телефон и планшет. [changed] — перерисовать экран (значения хранятся в [CtPrefs]).
 SettingsSection ctHudSettingsSection(VoidCallback changed) {
   final on = CtPrefs.hud.value;
+  final weather = CtPrefs.hudWeather.value;
   final city = CtWeather.city;
-  Future<void> put(CtPref<bool> p, bool v) async {
+  Future<void> put<T>(CtPref<T> p, T v) async {
     await p.set(v);
     changed();
   }
 
-  return SettingsSection(title: const Text('Плашка в плеере'), tiles: [
+  void choose(BuildContext context, String title, List<String> names, CtPref<int> pref) =>
+      SelectList.show<int>(context,
+          values: [for (var i = 0; i < names.length; i++) i],
+          value: pref.value,
+          itemBuilder: (i, selected) => Text(names[i],
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyLarge
+                  ?.copyWith(color: selected ? Theme.of(context).colorScheme.primary : null)),
+          onSelect: (i) => put(pref, i),
+          title: title);
+
+  return SettingsSection(title: const Text('Часы и погода в плеере'), tiles: [
     SettingsTile.switchTile(
       leading: const Icon(Icons.schedule),
       initialValue: on,
       onToggle: (v) => put(CtPrefs.hud, v),
-      title: const Text('Часы в углу видео'),
-      description: const Text('Справа вверху, пока кнопки плеера скрыты'),
+      title: const Text('Плашка в углу видео'),
+      description: const Text('Часы справа вверху, пока кнопки плеера скрыты'),
     ),
     SettingsTile.switchTile(
       leading: const Icon(Icons.hourglass_bottom),
@@ -32,17 +51,31 @@ SettingsSection ctHudSettingsSection(VoidCallback changed) {
       title: const Text('Сколько осталось'),
       description: const Text('Время до конца ролика с учётом скорости'),
     ),
+    SettingsTile.navigation(
+      leading: const Icon(Icons.format_size),
+      enabled: on,
+      title: const Text('Размер плашки'),
+      value: Text(ctHudSizeNames[CtPrefs.hudSize.value]),
+      onPressed: (context) => choose(context, 'Размер плашки', ctHudSizeNames, CtPrefs.hudSize),
+    ),
+    SettingsTile.navigation(
+      leading: const Icon(Icons.contrast),
+      enabled: on,
+      title: const Text('Фон плашки'),
+      description: const Text('Темнее — лучше видно на светлом видео'),
+      value: Text(ctHudBgNames[CtPrefs.hudBg.value]),
+      onPressed: (context) => choose(context, 'Фон плашки', ctHudBgNames, CtPrefs.hudBg),
+    ),
     SettingsTile.switchTile(
       leading: const Icon(Icons.wb_sunny_outlined),
-      enabled: on,
-      initialValue: CtPrefs.hudWeather.value,
+      initialValue: weather,
       onToggle: (v) => put(CtPrefs.hudWeather, v),
       title: const Text('Погода'),
-      description: Text(city == null ? 'Сначала выберите город' : 'Температура и небо: ${city.name}'),
+      description: Text(city == null ? 'Сначала выберите город' : '$_weatherHint: ${city.name}'),
     ),
     SettingsTile.navigation(
       leading: const Icon(Icons.location_city),
-      enabled: on && CtPrefs.hudWeather.value,
+      enabled: weather,
       title: const Text('Город для погоды'),
       description: Text(city?.label ?? 'Не выбран'),
       onPressed: (context) async {
@@ -53,20 +86,33 @@ SettingsSection ctHudSettingsSection(VoidCallback changed) {
   ]);
 }
 
-/// То же для ТВ: плитки экрана настроек (ОК — переключить).
+/// То же для ТВ: плитки экрана настроек (ОК — переключить или выбрать).
 List<Widget> ctHudTvTiles(VoidCallback changed) {
   final on = CtPrefs.hud.value;
+  final weather = CtPrefs.hudWeather.value;
   final city = CtWeather.city;
   Future<void> flip(CtPref<bool> p) async {
     await p.set(!p.value);
     changed();
   }
 
+  void choose(BuildContext context, String title, List<String> names, CtPref<int> pref) =>
+      AutoRouter.of(context).push(TvSelectFromListRoute(
+        title: title,
+        options: names,
+        selected: names[pref.value],
+        onSelect: (s) async {
+          final i = names.indexOf(s);
+          if (i >= 0) await pref.set(i);
+          changed();
+        },
+      ));
+
   return [
     tvs.SettingsTile(
-      title: 'Часы в углу видео',
+      title: 'Плашка в углу видео',
       leading: const Icon(Icons.schedule),
-      description: 'Справа вверху, пока панель плеера скрыта',
+      description: 'Часы справа вверху, пока панель плеера скрыта',
       onSelected: (_) => flip(CtPrefs.hud),
       trailing: Switch(onChanged: (_) {}, value: on),
     ),
@@ -79,22 +125,34 @@ List<Widget> ctHudTvTiles(VoidCallback changed) {
         trailing: Switch(onChanged: (_) {}, value: CtPrefs.hudRemaining.value),
       ),
       tvs.SettingsTile(
-        title: 'Погода',
-        leading: const Icon(Icons.wb_sunny_outlined),
-        description: city == null ? 'Сначала выберите город' : 'Температура и небо: ${city.name}',
-        onSelected: (_) => flip(CtPrefs.hudWeather),
-        trailing: Switch(onChanged: (_) {}, value: CtPrefs.hudWeather.value),
+        title: 'Размер плашки',
+        leading: const Icon(Icons.format_size),
+        description: ctHudSizeNames[CtPrefs.hudSize.value],
+        onSelected: (context) => choose(context, 'Размер плашки', ctHudSizeNames, CtPrefs.hudSize),
       ),
-      if (CtPrefs.hudWeather.value)
-        tvs.SettingsTile(
-          title: 'Город для погоды',
-          leading: const Icon(Icons.location_city),
-          description: city?.label ?? 'Не выбран — ОК, чтобы выбрать',
-          onSelected: (context) async {
-            await CtWeatherCityPage.open(context, tv: true);
-            changed();
-          },
-        ),
+      tvs.SettingsTile(
+        title: 'Фон плашки',
+        leading: const Icon(Icons.contrast),
+        description: '${ctHudBgNames[CtPrefs.hudBg.value]} — темнее лучше видно на светлом видео',
+        onSelected: (context) => choose(context, 'Фон плашки', ctHudBgNames, CtPrefs.hudBg),
+      ),
     ],
+    tvs.SettingsTile(
+      title: 'Погода',
+      leading: const Icon(Icons.wb_sunny_outlined),
+      description: city == null ? 'Сначала выберите город' : '$_weatherHint: ${city.name}',
+      onSelected: (_) => flip(CtPrefs.hudWeather),
+      trailing: Switch(onChanged: (_) {}, value: weather),
+    ),
+    if (weather)
+      tvs.SettingsTile(
+        title: 'Город для погоды',
+        leading: const Icon(Icons.location_city),
+        description: city?.label ?? 'Не выбран — ОК, чтобы выбрать',
+        onSelected: (context) async {
+          await CtWeatherCityPage.open(context, tv: true);
+          changed();
+        },
+      ),
   ];
 }

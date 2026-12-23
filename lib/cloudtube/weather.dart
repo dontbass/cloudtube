@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 
 import 'net.dart';
@@ -55,21 +54,93 @@ CtSky ctSkyFromWmo(int code) {
   return CtSky.cloudy;
 }
 
-/// Погода сейчас.
+/// Описание погоды словами по коду WMO.
+String ctSkyText(int code) => switch (code) {
+      0 => 'Ясно',
+      1 => 'Преимущественно ясно',
+      2 => 'Переменная облачность',
+      3 => 'Пасмурно',
+      45 => 'Туман',
+      48 => 'Туман с изморозью',
+      51 => 'Слабая морось',
+      53 => 'Морось',
+      55 => 'Сильная морось',
+      56 || 57 => 'Ледяная морось',
+      61 => 'Небольшой дождь',
+      63 => 'Дождь',
+      65 => 'Сильный дождь',
+      66 || 67 => 'Ледяной дождь',
+      71 => 'Небольшой снег',
+      73 => 'Снег',
+      75 => 'Сильный снег',
+      77 => 'Снежная крупа',
+      80 => 'Небольшой ливень',
+      81 => 'Ливень',
+      82 => 'Сильный ливень',
+      85 => 'Снегопад',
+      86 => 'Сильный снегопад',
+      95 => 'Гроза',
+      96 || 99 => 'Гроза с градом',
+      _ => 'Облачно',
+    };
+
+/// «−3°», «0°», «12°» — без плюса, как на обычных часах с погодой.
+String ctTempText(double temp) {
+  final t = temp.round();
+  return t < 0 ? '\u2212${-t}°' : '$t°';
+}
+
+/// Прогноз на день.
+class CtDay {
+  final DateTime date;
+  final int code;
+  final double max, min;
+
+  const CtDay(this.date, this.code, this.max, this.min);
+
+  CtSky get sky => ctSkyFromWmo(code);
+
+  Map<String, Object> toJson() =>
+      {'d': '${date.year}-${date.month}-${date.day}', 'c': code, 'hi': max, 'lo': min};
+
+  static CtDay? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final d = raw['d'], c = raw['c'], hi = raw['hi'], lo = raw['lo'];
+    if (d is! String || c is! num || hi is! num || lo is! num) return null;
+    final p = d.split('-').map(int.tryParse).toList();
+    if (p.length != 3 || p.contains(null)) return null;
+    return CtDay(DateTime(p[0]!, p[1]!, p[2]!), c.toInt(), hi.toDouble(), lo.toDouble());
+  }
+}
+
+/// Погода сейчас и прогноз на несколько дней (первый — сегодня).
 class CtWeatherNow {
   final double temp;
   final int code;
   final bool day;
   final DateTime at;
+  final List<CtDay> days;
 
-  const CtWeatherNow(this.temp, this.code, this.day, this.at);
+  const CtWeatherNow(this.temp, this.code, this.day, this.at, [this.days = const []]);
 
   CtSky get sky => ctSkyFromWmo(code);
 
-  /// «−3°», «0°», «12°» — без плюса, как на обычных часах с погодой.
-  String get tempText {
-    final t = temp.round();
-    return t < 0 ? '\u2212${-t}°' : '$t°';
+  String get tempText => ctTempText(temp);
+
+  /// Прогноз начиная с завтрашнего дня (по дате устройства).
+  List<CtDay> get ahead {
+    final n = DateTime.now();
+    final today = DateTime(n.year, n.month, n.day);
+    return days.where((d) => d.date.isAfter(today)).toList();
+  }
+
+  /// Сегодняшний день из прогноза (днём / ночью), если есть.
+  CtDay? get today {
+    final n = DateTime.now();
+    for (final d in days) {
+      if (d.date.year == n.year && d.date.month == n.month && d.date.day == n.day) return d;
+    }
+    return null;
   }
 }
 
@@ -78,6 +149,10 @@ class CtWeatherNow {
 /// приложения значок появляется сразу, не дожидаясь сети.
 abstract final class CtWeather {
   static final now = ValueNotifier<CtWeatherNow?>(null);
+
+  /// Когда погода заметно изменилась (другое небо или температура на 2° и больше):
+  /// значки в этот момент «пульсируют», чтобы перемена бросилась в глаза.
+  static final changedAt = ValueNotifier<DateTime?>(null);
 
   static const _fresh = Duration(minutes: 20);
   static const _keepOld = Duration(hours: 3);
@@ -123,17 +198,30 @@ abstract final class CtWeather {
         'latitude': c.lat.toStringAsFixed(4),
         'longitude': c.lon.toStringAsFixed(4),
         'current': 'temperature_2m,weather_code,is_day',
+        'daily': 'weather_code,temperature_2m_max,temperature_2m_min',
+        'forecast_days': '4',
         'timezone': 'auto',
       });
       final r = await ctHttp.get(uri).timeout(const Duration(seconds: 15));
       if (r.statusCode != 200) throw 'ответ ${r.statusCode}';
-      final j = (jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>)['current'] as Map<String, dynamic>;
+      final body = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
+      final j = body['current'] as Map<String, dynamic>;
       if (city?.key != c.key) return; // пока ждали ответ, город сменили
       final w = CtWeatherNow((j['temperature_2m'] as num).toDouble(), (j['weather_code'] as num).toInt(),
-          (j['is_day'] as num? ?? 1) != 0, DateTime.now());
+          (j['is_day'] as num? ?? 1) != 0, DateTime.now(), parseDaily(body['daily']));
+      final prev = now.value;
+      if (prev != null && (prev.sky != w.sky || (prev.temp.round() - w.temp.round()).abs() >= 2)) {
+        changedAt.value = DateTime.now();
+      }
       now.value = w;
-      await CtPrefs.weatherCache.set(jsonEncode(
-          {'k': c.key, 't': w.temp, 'c': w.code, 'd': w.day, 'at': w.at.millisecondsSinceEpoch}));
+      await CtPrefs.weatherCache.set(jsonEncode({
+        'k': c.key,
+        't': w.temp,
+        'c': w.code,
+        'd': w.day,
+        'at': w.at.millisecondsSinceEpoch,
+        'days': [for (final d in w.days) d.toJson()],
+      }));
     } catch (e) {
       _log.info('погода не получена: $e');
     } finally {
@@ -151,8 +239,26 @@ abstract final class CtWeather {
       if (j['k'] != c.key) return;
       final at = DateTime.fromMillisecondsSinceEpoch((j['at'] as num).toInt());
       if (DateTime.now().difference(at) > _keepOld || at.isAfter(DateTime.now())) return;
-      now.value = CtWeatherNow((j['t'] as num).toDouble(), (j['c'] as num).toInt(), j['d'] == true, at);
+      final days = (j['days'] as List? ?? const []).map(CtDay.tryParse).whereType<CtDay>().toList();
+      now.value = CtWeatherNow((j['t'] as num).toDouble(), (j['c'] as num).toInt(), j['d'] == true, at, days);
     } catch (_) {}
+  }
+
+  /// Разбор блока daily из ответа Open-Meteo; дни с пропусками в данных пропускаются.
+  @visibleForTesting
+  static List<CtDay> parseDaily(Object? raw) {
+    if (raw is! Map) return const [];
+    final t = raw['time'], c = raw['weather_code'], hi = raw['temperature_2m_max'], lo = raw['temperature_2m_min'];
+    if (t is! List || c is! List || hi is! List || lo is! List) return const [];
+    final out = <CtDay>[];
+    for (var i = 0; i < t.length && i < c.length && i < hi.length && i < lo.length; i++) {
+      final d = t[i], code = c[i], max = hi[i], min = lo[i];
+      if (d is! String || code is! num || max is! num || min is! num) continue;
+      final date = DateTime.tryParse(d);
+      if (date == null) continue;
+      out.add(CtDay(DateTime(date.year, date.month, date.day), code.toInt(), max.toDouble(), min.toDouble()));
+    }
+    return out;
   }
 
   /// Поиск города по названию (по-русски тоже). Пустой список — ничего не найдено.
@@ -177,207 +283,4 @@ abstract final class CtWeather {
     }
     return out;
   }
-}
-
-/// Анимированный значок погоды: солнце, луна, тучи, дождь, снег, гроза, туман.
-/// Рисуется кодом (без картинок) и перерисовывается ~15 раз в секунду только сам —
-/// видео и остальной экран это не трогает. [animate] = false — неподвижный кадр.
-class CtWeatherIcon extends StatefulWidget {
-  final CtSky sky;
-  final bool day;
-  final double size;
-  final bool animate;
-
-  const CtWeatherIcon({super.key, required this.sky, this.day = true, this.size = 24, this.animate = true});
-
-  @override
-  State<CtWeatherIcon> createState() => _CtWeatherIconState();
-}
-
-class _CtWeatherIconState extends State<CtWeatherIcon> {
-  static const _period = 4000; // мс на полный цикл анимации
-  final _t = ValueNotifier<double>(0);
-  final _clock = Stopwatch();
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(CtWeatherIcon old) {
-    super.didUpdateWidget(old);
-    if (old.animate != widget.animate) _sync();
-  }
-
-  void _sync() {
-    if (widget.animate && _timer == null) {
-      _clock.start();
-      _timer = Timer.periodic(const Duration(milliseconds: 66), (_) {
-        _t.value = (_clock.elapsedMilliseconds % _period) / _period;
-      });
-    } else if (!widget.animate) {
-      _timer?.cancel();
-      _timer = null;
-      _clock.stop();
-    }
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    _t.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RepaintBoundary(
-        child: CustomPaint(
-          size: Size.square(widget.size),
-          painter: _SkyPainter(widget.sky, widget.day, _t),
-        ),
-      );
-}
-
-class _SkyPainter extends CustomPainter {
-  final CtSky sky;
-  final bool day;
-  final ValueNotifier<double> t;
-
-  _SkyPainter(this.sky, this.day, this.t) : super(repaint: t);
-
-  static const _sun = Color(0xFFFFC94A);
-  static const _moon = Color(0xFFEDE6C8);
-  static const _cloud = Color(0xFFF1F4F8);
-  static const _darkCloud = Color(0xFFB9C2CF);
-  static const _rain = Color(0xFF7CC4FF);
-  static const _bolt = Color(0xFFFFE066);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width;
-    final p = t.value;
-    final wave = math.sin(p * 2 * math.pi);
-    switch (sky) {
-      case CtSky.clear:
-        day ? _drawSun(canvas, Offset(s / 2, s / 2), s * 0.22, p) : _drawMoon(canvas, Offset(s / 2, s / 2), s * 0.3, p);
-      case CtSky.partly:
-        day
-            ? _drawSun(canvas, Offset(s * 0.36, s * 0.36), s * 0.17, p)
-            : _drawMoon(canvas, Offset(s * 0.38, s * 0.36), s * 0.22, p);
-        _drawCloud(canvas, Rect.fromLTWH(s * 0.22 + wave * s * 0.025, s * 0.42, s * 0.72, s * 0.42), _cloud);
-      case CtSky.cloudy:
-        _drawCloud(canvas, Rect.fromLTWH(s * 0.04 - wave * s * 0.02, s * 0.22, s * 0.6, s * 0.36), _darkCloud);
-        _drawCloud(canvas, Rect.fromLTWH(s * 0.26 + wave * s * 0.03, s * 0.38, s * 0.7, s * 0.42), _cloud);
-      case CtSky.fog:
-        final paint = Paint()
-          ..color = _cloud.withValues(alpha: 0.9)
-          ..strokeWidth = s * 0.08
-          ..strokeCap = StrokeCap.round;
-        for (var i = 0; i < 3; i++) {
-          final dx = math.sin((p + i / 3) * 2 * math.pi) * s * 0.07;
-          final y = s * (0.3 + i * 0.2);
-          canvas.drawLine(Offset(s * 0.16 + dx, y), Offset(s * 0.84 + dx, y), paint);
-        }
-      case CtSky.drizzle:
-      case CtSky.rain:
-      case CtSky.sleet:
-      case CtSky.snow:
-      case CtSky.thunder:
-        final top = Rect.fromLTWH(s * 0.1 + wave * s * 0.02, s * 0.1, s * 0.8, s * 0.46);
-        if (sky == CtSky.thunder) _drawBolt(canvas, s, p);
-        _drawFall(canvas, s, p);
-        _drawCloud(canvas, top, sky == CtSky.thunder || sky == CtSky.rain ? _darkCloud : _cloud);
-    }
-  }
-
-  void _drawSun(Canvas c, Offset o, double r, double p) {
-    final rays = Paint()
-      ..color = _sun
-      ..strokeWidth = r * 0.32
-      ..strokeCap = StrokeCap.round;
-    final turn = p * 2 * math.pi / 8; // лучи медленно поворачиваются (на одну восьмую за цикл)
-    final pulse = 1 + 0.08 * math.sin(p * 2 * math.pi);
-    for (var i = 0; i < 8; i++) {
-      final a = turn + i * math.pi / 4;
-      final d = Offset(math.cos(a), math.sin(a));
-      c.drawLine(o + d * r * 1.45, o + d * r * (1.45 + 0.55 * pulse), rays);
-    }
-    c.drawCircle(o, r, Paint()..color = _sun);
-  }
-
-  void _drawMoon(Canvas c, Offset o, double r, double p) {
-    final moon = Path.combine(
-      PathOperation.difference,
-      Path()..addOval(Rect.fromCircle(center: o, radius: r)),
-      Path()..addOval(Rect.fromCircle(center: o + Offset(r * 0.55, -r * 0.35), radius: r * 0.85)),
-    );
-    c.drawPath(moon, Paint()..color = _moon);
-    // звёздочка мерцает
-    final a = (0.35 + 0.65 * (0.5 + 0.5 * math.sin(p * 2 * math.pi))).clamp(0.0, 1.0);
-    final star = o + Offset(r * 1.05, r * 0.55);
-    final sp = Paint()
-      ..color = _moon.withValues(alpha: a)
-      ..strokeWidth = r * 0.12
-      ..strokeCap = StrokeCap.round;
-    c.drawLine(star - Offset(r * 0.22, 0), star + Offset(r * 0.22, 0), sp);
-    c.drawLine(star - Offset(0, r * 0.22), star + Offset(0, r * 0.22), sp);
-  }
-
-  void _drawCloud(Canvas c, Rect r, Color color) {
-    final h = r.height;
-    final path = Path()
-      ..addRRect(RRect.fromRectAndRadius(
-          Rect.fromLTRB(r.left, r.top + h * 0.45, r.right, r.bottom), Radius.circular(h * 0.28)))
-      ..addOval(Rect.fromCircle(center: Offset(r.left + r.width * 0.32, r.top + h * 0.55), radius: h * 0.32))
-      ..addOval(Rect.fromCircle(center: Offset(r.left + r.width * 0.6, r.top + h * 0.42), radius: h * 0.42));
-    c.drawShadow(path, Colors.black, 1.5, false);
-    c.drawPath(path, Paint()..color = color);
-  }
-
-  /// Капли / снежинки из тучи: три струи, каждая со своим сдвигом по времени.
-  void _drawFall(Canvas c, double s, double p) {
-    for (var i = 0; i < 3; i++) {
-      final x0 = s * (0.3 + i * 0.2);
-      final snowFlake = sky == CtSky.snow || (sky == CtSky.sleet && i == 1);
-      final speed = snowFlake ? 1.0 : 2.0; // снег падает медленнее
-      final f = ((p * speed) + i * 0.37) % 1.0;
-      final y = s * (0.5 + f * 0.42);
-      final fade = (1 - f).clamp(0.0, 1.0);
-      if (snowFlake) {
-        final x = x0 + math.sin((f + i) * 2 * math.pi) * s * 0.04;
-        c.drawCircle(Offset(x, y), s * 0.055, Paint()..color = Colors.white.withValues(alpha: fade));
-      } else {
-        final len = sky == CtSky.drizzle ? s * 0.07 : s * 0.13;
-        c.drawLine(
-          Offset(x0, y),
-          Offset(x0 - s * 0.03, y + len),
-          Paint()
-            ..color = _rain.withValues(alpha: fade)
-            ..strokeWidth = s * (sky == CtSky.drizzle ? 0.045 : 0.06)
-            ..strokeCap = StrokeCap.round,
-        );
-      }
-    }
-  }
-
-  /// Молния вспыхивает дважды за цикл.
-  void _drawBolt(Canvas c, double s, double p) {
-    final flash = (p > 0.1 && p < 0.16) || (p > 0.22 && p < 0.3);
-    final path = Path()
-      ..moveTo(s * 0.55, s * 0.42)
-      ..lineTo(s * 0.38, s * 0.7)
-      ..lineTo(s * 0.5, s * 0.7)
-      ..lineTo(s * 0.42, s * 0.95)
-      ..lineTo(s * 0.66, s * 0.62)
-      ..lineTo(s * 0.53, s * 0.62)
-      ..lineTo(s * 0.62, s * 0.42)
-      ..close();
-    c.drawPath(path, Paint()..color = _bolt.withValues(alpha: flash ? 1 : 0.55));
-  }
-
-  @override
-  bool shouldRepaint(_SkyPainter old) => old.sky != sky || old.day != day || old.t != t;
 }

@@ -412,7 +412,7 @@ class TVSettingsScreen extends StatelessWidget {
                   description: locals.sponsorBlockDescription,
                   onSelected: openSponsorBlockSettings,
                 ),
-                const SettingsTitle(title: 'Плашка в плеере'),
+                const SettingsTitle(title: 'Часы и погода в плеере'),
                 StatefulBuilder(
                   builder: (context, setLocal) => Wrap(
                     spacing: 10,

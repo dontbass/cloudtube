@@ -243,11 +243,11 @@ class _SkyPainter extends CustomPainter {
       o,
       r,
       Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-0.35, -0.4),
+        ..shader = const RadialGradient(
+          center: Alignment(-0.35, -0.4),
           radius: 1.05,
-          colors: const [_sunCore, _sunMid, _sunEdge],
-          stops: const [0, 0.55, 1],
+          colors: [_sunCore, _sunMid, _sunEdge],
+          stops: [0, 0.55, 1],
         ).createShader(Rect.fromCircle(center: o, radius: r)),
     );
     // блик
@@ -264,11 +264,11 @@ class _SkyPainter extends CustomPainter {
     c.drawPath(
       moon,
       Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-0.5, 0.2),
+        ..shader = const RadialGradient(
+          center: Alignment(-0.5, 0.2),
           radius: 1.1,
-          colors: const [Colors.white, _moon, _moonShade],
-          stops: const [0, 0.45, 1],
+          colors: [Colors.white, _moon, _moonShade],
+          stops: [0, 0.45, 1],
         ).createShader(Rect.fromCircle(center: o, radius: r)),
     );
     // три звезды мерцают вразнобой
@@ -407,7 +407,7 @@ class _SkyPainter extends CustomPainter {
 
   void _fog(Canvas c) {
     for (var i = 0; i < 4; i++) {
-      final dx = _wave(4 + i, i / 4) * s * 0.08;
+      final dx = _wave(4.0 + i, i / 4) * s * 0.08;
       final y = s * (0.24 + i * 0.17);
       final a = Offset(s * 0.12 + dx, y), b = Offset(s * 0.88 + dx, y);
       c.drawLine(
@@ -420,7 +420,7 @@ class _SkyPainter extends CustomPainter {
             _neon.withValues(alpha: 0.6),
             Colors.white.withValues(alpha: 0.05),
           ], stops: [0, 0.35 + 0.15 * _wave(3, i / 4), 0.7, 1])
-              .createShader(Rect.fromPoints(a, b + Offset(0, 1)))
+              .createShader(Rect.fromPoints(a, b + const Offset(0, 1)))
           ..strokeWidth = s * 0.085
           ..strokeCap = StrokeCap.round,
       );

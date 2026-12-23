@@ -105,7 +105,6 @@ class VideoFilterEditCubit extends Cubit<VideoFilterEditState> {
       log.fine(
           'hide all ? ${state.filter?.filterAll} filter id: ${state.filter?.uuid}');
       await db.saveFilter(state.filter!);
-      // VideoFilterController.to()?.refreshFilters();
     }
   }
 

@@ -40,12 +40,8 @@ import '../../videos/models/video.dart';
 part 'player.freezed.dart';
 
 const double targetHeight = 66;
-const double miniPlayerThreshold = 300;
 const skipToVideoThrottleName = 'skip-to-video';
-const double bigPlayerThreshold = 700;
 const stepMultiplier = 1.15;
-
-const maxInt = -1 >>> 1;
 
 var log = Logger('MiniPlayerController');
 
@@ -237,10 +233,6 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
     emit(state.copyWith(videos: newVideos, offlineVideos: []));
   }
 
-  void selectTab(int index) {
-    emit(state.copyWith(selectedFullScreenIndex: index));
-  }
-
   void setAudio(bool? newValue) {
     emit(state.copyWith(isAudio: newValue ?? false));
   }
@@ -275,14 +267,6 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
   }
 
   double get getBottom => state.isHidden ? -targetHeight : 0;
-
-/*
-  BaseVideo showVideo() {
-    var video = state.videos[state.currentIndex];
-    hide();
-    return video;
-  }
-*/
 
   Future<void> saveProgress(int timeInSeconds) async {
     final length = state.currentlyPlaying?.lengthSeconds ?? 0;
@@ -404,7 +388,6 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
       String? currentVideoId = state.currentlyPlaying?.videoId ??
           state.offlineCurrentlyPlaying?.videoId;
       if (currentVideoId != null) {
-        // state.playedVideos.remove(currentVideoId);
         var newPlayedVideos = List<String>.from(state.playedVideos)
           ..add(currentVideoId);
         emit(state.copyWith(playedVideos: newPlayedVideos));
@@ -453,7 +436,6 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
             state.offlineCurrentlyPlaying?.videoId;
         var playQueue = ListQueue<String>.from(state.playQueue);
         if (currentVideoId != null) {
-          // state.playQueue.remove(currentVideoId);
           playQueue.addFirst(currentVideoId);
         }
 
@@ -751,12 +733,6 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
     emit(state.copyWith(dragDistance: 0, dragStartMini: state.isMini));
   }
 
-  bool isVideoInQueue(Video video) {
-    return state.videos
-            .indexWhere((element) => element.videoId == video.videoId) >=
-        0;
-  }
-
   void onQueueReorder(int oldItemIndex, int newItemIndex) {
     log.fine('Dragged video');
     var videos = List<Video>.from(state.videos);
@@ -991,7 +967,6 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
   }
 
   void setFullScreen(FullScreenState fsState) {
-    // emit(state.copyWith(mediaCommand: MediaCommand(MediaCommandType.fullScreen, value: fsState)));
     emit(state.copyWith(
         fullScreenState: fsState,
         mediaCommand: MediaCommand(fsState == FullScreenState.notFullScreen
@@ -1005,7 +980,6 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
     switch (fsState) {
       case FullScreenState.fullScreen:
         SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: []);
-        // SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.black));
         if (settings.state.forceLandscapeFullScreen && state.aspectRatio > 1) {
           SystemChrome.setPreferredOrientations([
             DeviceOrientation.landscapeLeft,

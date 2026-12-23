@@ -105,8 +105,6 @@ Future<void> main(List<String> args) async {
   await ctInitDesktopCerts();
 
   packageInfo = await PackageInfo.fromPlatform();
-
-  // FlutterNativeSplash.preserve(widgetsBinding: widgetsBinding);
   db = await SembastSqfDb.create();
   try {
     await fileDb.syncWithDb().timeout(const Duration(seconds: 3));

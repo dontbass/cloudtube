@@ -1,7 +1,6 @@
 import 'package:bloc/bloc.dart';
 import 'package:easy_debounce/easy_debounce.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:cloudtube/globals.dart';
 
 class TvHomeCubit extends Cubit<bool> {
   ScrollController scrollController = ScrollController();
@@ -23,10 +22,5 @@ class TvHomeCubit extends Cubit<bool> {
   close() async {
     scrollController.dispose();
     super.close();
-  }
-
-  scrollToTop() {
-    scrollController.animateTo(0,
-        duration: animationDuration, curve: Curves.easeInOutQuad);
   }
 }

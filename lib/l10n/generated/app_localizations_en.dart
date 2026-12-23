@@ -21,12 +21,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get trending => 'Trending';
 
   @override
-  String get noVideoInPlayList => 'No video in playlist';
-
-  @override
-  String get removeFromPlayList => 'Remove from playlist';
-
-  @override
   String get deletePlayListQ => 'Delete Playlist?';
 
   @override
@@ -105,12 +99,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ok => 'OK';
 
   @override
-  String get noChannels => 'No channels';
-
-  @override
-  String get noPlaylists => 'No playlists';
-
-  @override
   String get channels => 'Channels';
 
   @override
@@ -156,32 +144,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get createNewPlaylist => 'Create new playlist';
 
   @override
-  String nReplies(num count) {
-    final intl.NumberFormat countNumberFormat = intl.NumberFormat.compact(
-      locale: localeName,
-    );
-    final String countString = countNumberFormat.format(count);
-
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$countString replies',
-      one: '1 reply',
-      zero: 'No replies',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get loadMore => 'Load more';
-
-  @override
-  String get topSorting => 'Top';
-
-  @override
-  String get newSorting => 'New';
-
-  @override
   String get streamIsLive => 'Live';
 
   @override
@@ -189,9 +151,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get selectBrowsingCountry => 'Select browsing country';
-
-  @override
-  String get showOnStart => 'Select what to show when the app starts';
 
   @override
   String get settings => 'Settings';
@@ -203,9 +162,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get country => 'Country';
 
   @override
-  String get whenAppStartsShow => 'When the app starts, show…';
-
-  @override
   String get servers => 'Servers';
 
   @override
@@ -215,9 +171,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String currentServer(String current) {
     return 'Currently using $current';
   }
-
-  @override
-  String get useSponsorBlock => 'Use SponsorBlock';
 
   @override
   String get sponsorBlockDescription =>
@@ -251,9 +204,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get delete => 'Delete';
 
   @override
-  String get invalidInvidiousServer => 'Invalid Invidious server';
-
-  @override
   String get yourServers => 'Your servers';
 
   @override
@@ -270,24 +220,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get publicServers => 'Public servers';
 
   @override
-  String get loadingPublicServer => 'Loading public servers';
-
-  @override
-  String get tapToAddServer => 'Tap to add server to your list';
-
-  @override
   String get publicServersError =>
       'Could not fetch list of public servers. Tap to retry.';
 
   @override
   String get appearance => 'Appearance';
-
-  @override
-  String get useDynamicTheme => 'Dynamic colors';
-
-  @override
-  String get useDynamicThemeDescription =>
-      'Use Material You colors (only available on Android 12+)';
 
   @override
   String get useDash => 'Use DASH';
@@ -439,9 +376,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'By proxying video streams from the server, you can bypass regional blocks or ISP blocking YouTube';
 
   @override
-  String get pressDownToShowSettings => 'Press down to show settings';
-
-  @override
   String get quality => 'Quality';
 
   @override
@@ -487,9 +421,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get followSystem => 'Follow system';
-
-  @override
-  String get requiresRestart => 'Requires app restart';
 
   @override
   String get appLanguage => 'App language';
@@ -610,14 +541,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appLogs => 'Application Logs';
 
   @override
-  String get appLogsDescription =>
-      'Get logs of what is happening in the application, can be useful to report issues';
-
-  @override
   String get copyToClipBoard => 'Copy to clipboard';
-
-  @override
-  String get logsCopied => 'Logs copied to clipboard';
 
   @override
   String get rememberSubtitleLanguage => 'Remember subtitles language';
@@ -772,39 +696,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get download => 'Download';
 
   @override
-  String get videoAlreadyDownloaded => 'Video already downloaded';
-
-  @override
-  String get noDownloadedVideos =>
-      'No downloaded videos, browse, long press on a video in a list or tap the download button on a video screen to download';
-
-  @override
-  String get downloadsPlayAll => 'Play all';
-
-  @override
-  String get videoDownloadStarted => 'Video download started';
-
-  @override
-  String get videoFailedDownloadRetry => 'Download failed, tap to retry';
-
-  @override
-  String get videoDownloadAudioOnly => 'Audio only';
-
-  @override
-  String get manageSubscriptions => 'Manage Subscriptions';
-
-  @override
-  String get noSubscriptions =>
-      'No subscriptions, browse videos and subscribe to any channel you like.';
-
-  @override
-  String get youCanSubscribeAgainLater =>
-      'You can subscribe to this channel again later';
-
-  @override
-  String get unSubscribeQuestion => 'Unsubscribe ?';
-
-  @override
   String get clearHistoryQuestion => 'Clear history ?';
 
   @override
@@ -827,9 +718,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get home => 'Home';
-
-  @override
-  String get library => 'Library';
 
   @override
   String get customizeAppLayout => 'Customize app sections';
@@ -861,20 +749,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get secondsShortForm => 'secs';
 
   @override
-  String get videoFilterApplyDateToFilter => 'Filter videos on given times';
-
-  @override
   String get videoFilterDayOfWeek => 'Select days to apply filters';
 
   @override
   String get videoFilterDayOfWeekDescription =>
       'You can selectively choose days of the week and time to which the filters apply to, for example, avoid sport events spoilers.';
-
-  @override
-  String get videoFilterStartTime => 'Start time';
-
-  @override
-  String get videoFilterEndTime => 'End time';
 
   @override
   String videoFilterAppliedOn(String selectedDays) {
@@ -894,10 +773,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notifications => 'Notifications';
-
-  @override
-  String get notificationsDescription =>
-      'Enable and review what you are notified about';
 
   @override
   String get enableNotificationDescriptions =>
@@ -930,14 +805,6 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return 'There are  $_temp0 in your subscription feed';
   }
-
-  @override
-  String get askForDisableBatteryOptimizationTitle =>
-      'Disabling battery optimization required';
-
-  @override
-  String get askForDisableBatteryOptimizationContent =>
-      'In order to send notification Clipious needs to run a background service. For it to run smoothly it is required that Clipious is given unrestricted battery usage, tapping ok will open the battery optimization settings.';
 
   @override
   String get askToEnableBackgroundServiceTitle => 'Notifications turned off';
@@ -1009,32 +876,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get foregroundServiceNotificationTitle => 'Video monitoring';
-
-  @override
-  String foregroundServiceNotificationContent(String hours) {
-    String _temp0 = intl.Intl.selectLogic(
-      hours,
-      {
-        '1': 'per hour',
-        '24': 'a day',
-        'other': 'every $hours hours',
-      },
-    );
-    return 'Will check for new videos once $_temp0';
-  }
-
-  @override
-  String get foregroundServiceUpdatingSubscriptions =>
-      'Checking subscriptions...';
-
-  @override
-  String get foregroundServiceUpdatingPlaylist => 'Checking playlists...';
-
-  @override
-  String get foregroundServiceUpdatingChannels => 'Checking channels...';
-
-  @override
   String get notificationFrequencySettingsTitle => 'New video check frequency';
 
   @override
@@ -1079,13 +920,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Enabling DeArrow can significantly reduce the browsing speed of the app as extra http requests are needed for every single video';
 
   @override
-  String get copySettingsAsJson => 'Copy settings as JSON to clipboard';
-
-  @override
-  String get copySettingsAsJsonDescription =>
-      'Copy the settings as JSON to help debugging if you encounter an issue with the app and decide to raise an issue';
-
-  @override
   String get seeking => 'Seeking';
 
   @override
@@ -1113,21 +947,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get enabled => 'Enabled';
 
   @override
-  String get submitFeedback => 'Submit feedback';
-
-  @override
-  String get submitFeedbackDescription =>
-      'Found a bug or have a suggestion? Use this tool to take screenshot of the app, annotate and submit feedback';
-
-  @override
-  String get feedbackDisclaimer =>
-      'To submit feedback you will need a GitHub account and your screenshot will be submitted to Imgur anonymously.';
-
-  @override
-  String get feedbackScreenshotError =>
-      'Error while uploading screenshot to Imgur';
-
-  @override
   String get channelSortByNewest => 'Newest';
 
   @override
@@ -1150,10 +969,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get addBasicAuth => 'Add Basic Authentication';
-
-  @override
-  String get addBasicAuthExplanation =>
-      'If your server requires basic HTTP authentication, add the details below. These are not your invidious account details';
 
   @override
   String get addHeader => 'Add header';
@@ -1196,12 +1011,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copyToDownloadFolder => 'Copy to download folder';
 
   @override
-  String get fileCopiedToDownloadFolder => 'File copied to download folder';
-
-  @override
-  String get videoDeleted => 'Video deleted';
-
-  @override
   String get sleepTimer => 'Sleep timer';
 
   @override
@@ -1230,22 +1039,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'When watching a video in full screen, Vertically dragging from the left or the right will adjust the brightness or volume respectively';
 
   @override
-  String get retry => 'Retry';
-
-  @override
   String get forceTvUi => 'Force TV interface';
 
   @override
   String get forceTvUiExplanation =>
       'Force the interface to be the TV experience, can be useful for some devices that do not have the leanback system config. App restart required';
 
-  @override
-  String get noPublicServers => 'No public servers are available';
-
-  @override
-  String get tapToSeeHow => 'Tap to see how to host your own';
-
-  @override
-  String get referToInvidiousWebsiteForHostingInstructions =>
-      'Refer to Invidious website for instructions on how to host invidious';
 }

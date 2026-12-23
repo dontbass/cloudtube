@@ -49,17 +49,4 @@ class ImageObject {
       return null;
     }
   }
-
-  static ImageObject? getWorstThumbnail(List<ImageObject>? images) {
-    if (images != null && images.isNotEmpty) {
-      List<ImageObject> imgs = List.from(images);
-      imgs.sort((a, b) {
-        return (a.width * a.height).compareTo(b.width * b.height);
-      });
-
-      return imgs[0];
-    } else {
-      return null;
-    }
-  }
 }

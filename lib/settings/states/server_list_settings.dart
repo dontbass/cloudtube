@@ -19,7 +19,6 @@ class ServerListSettingsCubit extends Cubit<ServerListSettingsState> {
 
   ServerListSettingsCubit(super.initialState, this.appCubit) {
     refreshServers();
-    // getPublicServers();
   }
 
   upsertServer(Server server) async {
@@ -37,58 +36,6 @@ class ServerListSettingsCubit extends Cubit<ServerListSettingsState> {
 
     emit(state.copyWith(dbServers: dbServers, publicServers: servers));
   }
-
-/*
-  getPublicServers() async {
-    emit(state.copyWith(
-        pinging: true, publicServersError: PublicServerErrors.none));
-    try {
-      var public = await service.getPublicServers();
-
-      var servers = public.map((e) {
-        return Server(url: e.uri, flag: e.flag, region: e.region);
-      }).toList();
-      int progress = 0;
-      List<Server?> pingedServers = await Future.wait(servers.map((e) async {
-        try {
-          final ping = await service.pingServer(e.url).timeout(
-              const Duration(seconds: pingTimeout),
-              onTimeout: () => const Duration(seconds: pingTimeout));
-          progress++;
-
-          emit(state.copyWith(publicServerProgress: progress / servers.length));
-          return e.copyWith(ping: ping);
-        } catch (err, stacktrace) {
-          log.severe('couldn\'t reach server ${e.url}', err, stacktrace);
-          return null;
-        }
-      }));
-
-      List<Server> successfullyPingedServers = pingedServers
-          .where((element) => element != null)
-          .map((e) => e!)
-          .toList();
-
-      successfullyPingedServers.sort((a, b) =>
-          (a.ping ?? const Duration(seconds: pingTimeout))
-              .compareTo(b.ping ?? const Duration(seconds: pingTimeout)));
-
-      if (!isClosed) {
-        emit(state.copyWith(
-            pinging: false,
-            publicServers: successfullyPingedServers,
-            publicServersError: PublicServerErrors.none));
-      }
-    } catch (err) {
-      log.severe("couldn't get public playlist", err);
-      if (!isClosed) {
-        emit(state.copyWith(
-            publicServersError: PublicServerErrors.couldNotGetList));
-      }
-      rethrow;
-    }
-  }
-*/
 
   bool isLoggedInToServer(String url) {
     Server server = state.dbServers.firstWhere((s) => s.url == url,

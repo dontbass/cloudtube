@@ -143,6 +143,15 @@ abstract final class CtPrefs {
   static final ytWebCookie = _string('ct_yt_web_cookie');
   static final ytWebIdentity = _string('ct_yt_web_identity');
 
+  /// Плашка в плеере (правый верхний угол, когда кнопки скрыты): часы, остаток ролика, погода.
+  static final hud = _bool('ct-hud', true);
+  static final hudRemaining = _bool('ct-hud-remaining', true);
+  static final hudWeather = _bool('ct-hud-weather', true);
+
+  /// Город для погоды (JSON {name, label, lat, lon}) и последний ответ сервиса погоды (JSON).
+  static final weatherCity = _string('ct-weather-city');
+  static final weatherCache = _string('ct-weather-cache');
+
   /// Shorts: просмотренные ролики и скрытые каналы.
   static final shortsSeen = _stringList('ct-shorts-seen');
   static final shortsBlocked = _stringList('ct-shorts-blocked-channels');

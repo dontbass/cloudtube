@@ -84,7 +84,6 @@ late AppRouter appRouter;
 final log = Logger('Router');
 
 const mainPath = '/';
-const contentPath = 'content';
 const homePath = 'home';
 const subscriptionPath = 'subscriptions';
 const playlistsPath = 'playlists';
@@ -96,13 +95,9 @@ const searchHistoryPath = 'searchHistory';
 const searchPath = 'search';
 const videoPath = 'video/:videoId';
 const infoPath = 'info';
-const channelsPath = 'channels';
 const recommendedVideoPath = 'recommended';
 const commentsPath = 'comments';
 const channelPath = 'channel/:channelId';
-const videosPath = 'videos';
-const shortsPath = 'shorts';
-const streamsPath = 'streams';
 
 @AutoRouterConfig(replaceInRouteName: 'Screen|Tab,Route', argsEquality: false)
 class AppRouter extends RootStackRouter {

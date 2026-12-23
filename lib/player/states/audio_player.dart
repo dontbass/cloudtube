@@ -57,8 +57,6 @@ class AudioPlayerCubit extends MediaPlayerCubit<AudioPlayerState> {
     log.fine('Player state event $state');
     switch (state.processingState) {
       case ProcessingState.idle:
-        // looks like this is causing issues with the player control notification
-        // MiniPlayerController.to()?.eventStream.add(MediaEvent(state: MediaState.idle));
         break;
       case ProcessingState.loading:
         player.setEvent(const MediaEvent(state: MediaState.loading));
@@ -100,7 +98,6 @@ class AudioPlayerCubit extends MediaPlayerCubit<AudioPlayerState> {
       return;
     }
     if (state.video != null || state.offlineVideo != null) {
-      // disposeControllers();
       initPlayer();
       var audioLength = Duration(
           seconds: offline

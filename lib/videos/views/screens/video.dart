@@ -58,16 +58,6 @@ class VideoScreen extends StatelessWidget {
         .then((value) => cubit.getDownloadStatus());
   }
 
-  Object getNavigationItem(
-      {required DeviceType device, required Icon icon, required String label}) {
-    return switch (device) {
-      DeviceType.phone => NavigationDestination(icon: icon, label: label),
-      DeviceType.tablet =>
-        NavigationRailDestination(icon: icon, label: Text(label)),
-      (_) => throw UnsupportedError("Should not reach here")
-    };
-  }
-
   @override
   Widget build(BuildContext context) {
     var locals = AppLocalizations.of(context)!;
@@ -217,10 +207,6 @@ class VideoScreen extends StatelessWidget {
                                   child: VideoShareButton(
                                       video: videoState.video!),
                                 ),
-                                /*
-                                VideoLikeButton(videoId: _.video?.videoId),
-                                VideoAddToPlaylistButton(videoId: _.video?.videoId),
-                  */
                                 AddToPlayListButton(videoId: videoState.videoId)
                               ],
                       ),

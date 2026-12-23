@@ -40,17 +40,6 @@ class VideoList<T extends IdedVideo> extends StatelessWidget {
       this.openVideoOverride,
       this.small = false});
 
-/*
-  @override
-  void initState() {
-    super.initState();
-
-    FBroadcast.instance().register(BROADCAST_SERVER_CHANGED, (value, callback) {
-      // getVideos();
-    });
-  }
-*/
-
   @override
   Widget build(BuildContext context) {
     ColorScheme colorScheme = Theme.of(context).colorScheme;

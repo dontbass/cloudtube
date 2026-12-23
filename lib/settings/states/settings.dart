@@ -45,21 +45,12 @@ class SettingsCubit extends Cubit<SettingsState> {
     await _getSubscriptionNotification();
   }
 
-  toggleSponsorBlock(bool value) async {
-    await setSponsorBlock(value);
-  }
-
   toggleForceLandscapeFullScreen(bool value) async {
     await setForceLandscapeFullScreen(value);
   }
 
   toggleFillFullscreen(bool value) async {
     await setFillFullscreen(value);
-  }
-
-  toggleDynamicTheme(bool value) async {
-    await setUseDynamicTheme(value);
-    updateApp();
   }
 
   toggleDash(bool value) async {
@@ -97,10 +88,6 @@ class SettingsCubit extends Cubit<SettingsState> {
     await setCountry(countryCodes.firstWhere(
         (element) => element.name == selected,
         orElse: () => state.country));
-  }
-
-  serverChanged() {
-    emit(state.copyWith());
   }
 
   toggleSslVerification(bool value) async {
@@ -309,7 +296,6 @@ class SettingsCubit extends Cubit<SettingsState> {
     emit(state.copyWith(settings: newSettings));
   }
 
-  setSponsorBlock(bool b) async => await _set(useSponsorBlock, b);
 
   setOnOpen(int i) async => await _set(onOpenSettingName, i);
 
@@ -353,7 +339,6 @@ class SettingsCubit extends Cubit<SettingsState> {
     _set(browsingCountry, code);
   }
 
-  setUseDynamicTheme(bool b) async => await _set(dynamicTheme, b);
 
   setUseDash(bool b) async => await _set(useDashSettingName, b);
 
@@ -456,8 +441,6 @@ sealed class SettingsState with _$SettingsState {
   }
 
   //late Map<String, SettingsValue> settings;
-
-  bool get sponsorBlock => _get(useSponsorBlock)?.value == 'true';
 
   int get onOpen => _int(onOpenSettingName, 0);
 

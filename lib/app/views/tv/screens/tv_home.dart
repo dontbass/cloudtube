@@ -29,8 +29,6 @@ import '../../../../cloudtube/yt_login.dart';
 import '../../../../videos/views/components/popular.dart';
 import '../../../states/app.dart';
 
-const overlayBackgroundOpacity = 0.8;
-const double overlayBlur = 25.0;
 GlobalKey popularTitle = GlobalKey(debugLabel: 'popular title');
 GlobalKey subscriptionTitle = GlobalKey(debugLabel: 'subscription title');
 DateTime _ctLastBack = DateTime(2000);

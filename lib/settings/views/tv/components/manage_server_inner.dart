@@ -35,13 +35,6 @@ class TvManageServersInner extends StatelessWidget {
         builder: (context, state) {
       var cubit = context.read<ServerListSettingsCubit>();
       var settings = context.watch<SettingsCubit>();
-/*
-      var filteredPublicServers = state.publicServers
-          .where((s) =>
-              state.dbServers.indexWhere((element) => element.url == s.url) ==
-              -1)
-          .toList();
-*/
       return ListView(children: [
         SettingsTile(
           title: locals.skipSslVerification,
@@ -81,49 +74,6 @@ class TvManageServersInner extends StatelessWidget {
           ),
           onSelected: (context) => addServer(context),
         ),
-/*
-        SettingsTitle(title: locals.publicServers),
-        ...state.publicServersError != PublicServerErrors.none
-            ? [
-                SettingsTile(
-                  onSelected: (context) => cubit.getPublicServers(),
-                  title: locals.publicServersError,
-                )
-              ]
-            : state.pinging
-                ? [
-                    SettingsTile(
-                      title: locals.loadingPublicServer,
-                      leading: SizedBox(
-                          height: 15,
-                          width: 15,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            value: state.publicServerProgress > 0
-                                ? state.publicServerProgress
-                                : null,
-                          )),
-                    )
-                  ]
-                : filteredPublicServers.isEmpty
-                    ? [
-                        SettingsTile(
-                          title: locals.noPublicServers,
-                          description: locals
-                              .referToInvidiousWebsiteForHostingInstructions,
-                        )
-                      ]
-                    : filteredPublicServers
-                        .map((s) => SettingsTile(
-                              key: Key(s.url),
-                              title:
-                                  '${s.url} - ${(s.ping != null && s.ping!.compareTo(const Duration(seconds: pingTimeout)) == -1) ? '${s.ping?.inMilliseconds}ms' : '>${pingTimeout}s'}',
-                              description:
-                                  '${(s.flag != null && s.region != null) ? '${s.flag} - ${s.region} - ' : ''} ${locals.tapToAddServer}',
-                              onSelected: (context) => cubit.upsertServer(s),
-                            ))
-                        .toList()
-*/
       ]);
     });
   }

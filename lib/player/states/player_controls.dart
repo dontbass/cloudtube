@@ -45,7 +45,6 @@ class PlayerControlsCubit extends Cubit<PlayerControlsState> {
         emit(state.copyWith(buffering: true));
         break;
       case MediaState.ready:
-        // showControls();
         break;
       case MediaState.error:
         hideControls();
@@ -139,10 +138,6 @@ class PlayerControlsCubit extends Cubit<PlayerControlsState> {
   void onScrubDrag(double value) {
     Duration seekTo = Duration(milliseconds: value.toInt());
     emit(state.copyWith(position: seekTo, draggingPositionSlider: true));
-  }
-
-  void setPlaybackSpeed(double d) {
-    player.setSpeed(d);
   }
 
   void removeError() {

@@ -94,30 +94,6 @@ enum HomeDataSource {
     };
   }
 
-  Widget getBottomBarNavigationWidget(BuildContext context) {
-    var locals = AppLocalizations.of(context)!;
-    return switch (this) {
-      (HomeDataSource.trending) =>
-        NavigationDestination(icon: Icon(getIcon()), label: getLabel(locals)),
-      (HomeDataSource.popular) =>
-        NavigationDestination(icon: Icon(getIcon()), label: getLabel(locals)),
-      (HomeDataSource.playlist) =>
-        NavigationDestination(icon: Icon(getIcon()), label: getLabel(locals)),
-      (HomeDataSource.history) =>
-        NavigationDestination(icon: Icon(getIcon()), label: getLabel(locals)),
-      (HomeDataSource.downloads) =>
-        NavigationDestination(icon: Icon(getIcon()), label: getLabel(locals)),
-      (HomeDataSource.searchHistory) =>
-        NavigationDestination(icon: Icon(getIcon()), label: getLabel(locals)),
-      (HomeDataSource.subscription) =>
-        NavigationDestination(icon: Icon(getIcon()), label: getLabel(locals)),
-      (HomeDataSource.home) =>
-        NavigationDestination(icon: Icon(getIcon()), label: getLabel(locals)),
-      (HomeDataSource.search) =>
-        NavigationDestination(icon: Icon(getIcon()), label: getLabel(locals))
-    };
-  }
-
   NavigationRailDestination getNavigationRailWidget(BuildContext context) {
     var locals = AppLocalizations.of(context)!;
     return switch (this) {

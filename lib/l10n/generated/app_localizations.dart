@@ -122,18 +122,6 @@ abstract class AppLocalizations {
   /// **'Trending'**
   String get trending;
 
-  /// When no videos in the playlist
-  ///
-  /// In en, this message translates to:
-  /// **'No video in playlist'**
-  String get noVideoInPlayList;
-
-  /// Menu item description to show remove a video from a playlist
-  ///
-  /// In en, this message translates to:
-  /// **'Remove from playlist'**
-  String get removeFromPlayList;
-
   /// Ask user to delete a playlist
   ///
   /// In en, this message translates to:
@@ -272,18 +260,6 @@ abstract class AppLocalizations {
   /// **'OK'**
   String get ok;
 
-  /// when there are no channels to display
-  ///
-  /// In en, this message translates to:
-  /// **'No channels'**
-  String get noChannels;
-
-  /// when there are no playlists to display
-  ///
-  /// In en, this message translates to:
-  /// **'No playlists'**
-  String get noPlaylists;
-
   /// Channels label
   ///
   /// In en, this message translates to:
@@ -368,30 +344,6 @@ abstract class AppLocalizations {
   /// **'Create new playlist'**
   String get createNewPlaylist;
 
-  /// number of replies to a comment
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =0{No replies} =1{1 reply} other{{count} replies}}'**
-  String nReplies(num count);
-
-  /// CTA to load more
-  ///
-  /// In en, this message translates to:
-  /// **'Load more'**
-  String get loadMore;
-
-  /// Content sorting: top
-  ///
-  /// In en, this message translates to:
-  /// **'Top'**
-  String get topSorting;
-
-  /// Content sorting: new
-  ///
-  /// In en, this message translates to:
-  /// **'New'**
-  String get newSorting;
-
   /// Label when a video is a live stream
   ///
   /// In en, this message translates to:
@@ -409,12 +361,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Select browsing country'**
   String get selectBrowsingCountry;
-
-  /// Title of dialog asking which screen the users prefers to see
-  ///
-  /// In en, this message translates to:
-  /// **'Select what to show when the app starts'**
-  String get showOnStart;
 
   /// Settings title
   ///
@@ -434,12 +380,6 @@ abstract class AppLocalizations {
   /// **'Country'**
   String get country;
 
-  /// Setting title for selecting the screen to show on start
-  ///
-  /// In en, this message translates to:
-  /// **'When the app starts, show…'**
-  String get whenAppStartsShow;
-
   /// Server management settings category
   ///
   /// In en, this message translates to:
@@ -457,12 +397,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Currently using {current}'**
   String currentServer(String current);
-
-  /// label for sponsorblock checkbox
-  ///
-  /// In en, this message translates to:
-  /// **'Use SponsorBlock'**
-  String get useSponsorBlock;
 
   /// Sponsorblock setting description
   ///
@@ -524,12 +458,6 @@ abstract class AppLocalizations {
   /// **'Delete'**
   String get delete;
 
-  /// Error when the user tries to add a server that is not a proper or reachable invidious server
-  ///
-  /// In en, this message translates to:
-  /// **'Invalid Invidious server'**
-  String get invalidInvidiousServer;
-
   /// Your servers label
   ///
   /// In en, this message translates to:
@@ -560,18 +488,6 @@ abstract class AppLocalizations {
   /// **'Public servers'**
   String get publicServers;
 
-  /// Message telling users the app is loading the list of public servers
-  ///
-  /// In en, this message translates to:
-  /// **'Loading public servers'**
-  String get loadingPublicServer;
-
-  /// public server description
-  ///
-  /// In en, this message translates to:
-  /// **'Tap to add server to your list'**
-  String get tapToAddServer;
-
   /// Error message when trying to get public servers but it failed
   ///
   /// In en, this message translates to:
@@ -583,18 +499,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Appearance'**
   String get appearance;
-
-  ///
-  ///
-  /// In en, this message translates to:
-  /// **'Dynamic colors'**
-  String get useDynamicTheme;
-
-  ///
-  ///
-  /// In en, this message translates to:
-  /// **'Use Material You colors (only available on Android 12+)'**
-  String get useDynamicThemeDescription;
 
   /// Label on video options if a user wants to switch to dash urls instead of the regular quality selection
   ///
@@ -866,12 +770,6 @@ abstract class AppLocalizations {
   /// **'By proxying video streams from the server, you can bypass regional blocks or ISP blocking YouTube'**
   String get useProxyDescription;
 
-  /// Instruction on how to show video settings when playing a video on TV
-  ///
-  /// In en, this message translates to:
-  /// **'Press down to show settings'**
-  String get pressDownToShowSettings;
-
   /// Name of TV ui video settings
   ///
   /// In en, this message translates to:
@@ -961,12 +859,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Follow system'**
   String get followSystem;
-
-  /// Requires app restart label
-  ///
-  /// In en, this message translates to:
-  /// **'Requires app restart'**
-  String get requiresRestart;
 
   /// Select app language
   ///
@@ -1166,23 +1058,11 @@ abstract class AppLocalizations {
   /// **'Application Logs'**
   String get appLogs;
 
-  /// Description of the app log settings
-  ///
-  /// In en, this message translates to:
-  /// **'Get logs of what is happening in the application, can be useful to report issues'**
-  String get appLogsDescription;
-
   /// Text to copy something to clipboard
   ///
   /// In en, this message translates to:
   /// **'Copy to clipboard'**
   String get copyToClipBoard;
-
-  /// Message to tell user that logs have been copied to the clipboard
-  ///
-  /// In en, this message translates to:
-  /// **'Logs copied to clipboard'**
-  String get logsCopied;
 
   /// Settings label for remembering subtitle language
   ///
@@ -1431,66 +1311,6 @@ abstract class AppLocalizations {
   /// **'Download'**
   String get download;
 
-  /// Message when a user tries to download a video he already has
-  ///
-  /// In en, this message translates to:
-  /// **'Video already downloaded'**
-  String get videoAlreadyDownloaded;
-
-  /// Message showing when the user goes to the download screen but there are no offline videos.
-  ///
-  /// In en, this message translates to:
-  /// **'No downloaded videos, browse, long press on a video in a list or tap the download button on a video screen to download'**
-  String get noDownloadedVideos;
-
-  /// Button to play all downloaded videos
-  ///
-  /// In en, this message translates to:
-  /// **'Play all'**
-  String get downloadsPlayAll;
-
-  /// Message when a video starts being downloaded
-  ///
-  /// In en, this message translates to:
-  /// **'Video download started'**
-  String get videoDownloadStarted;
-
-  /// Shown on download manager when a download fails and prompt the user to retry
-  ///
-  /// In en, this message translates to:
-  /// **'Download failed, tap to retry'**
-  String get videoFailedDownloadRetry;
-
-  /// Label for toggle to download audio only
-  ///
-  /// In en, this message translates to:
-  /// **'Audio only'**
-  String get videoDownloadAudioOnly;
-
-  /// Title of manage subscriptions page
-  ///
-  /// In en, this message translates to:
-  /// **'Manage Subscriptions'**
-  String get manageSubscriptions;
-
-  /// Message when the user has no subs
-  ///
-  /// In en, this message translates to:
-  /// **'No subscriptions, browse videos and subscribe to any channel you like.'**
-  String get noSubscriptions;
-
-  /// Text for the unscubscribe confirmation dialog
-  ///
-  /// In en, this message translates to:
-  /// **'You can subscribe to this channel again later'**
-  String get youCanSubscribeAgainLater;
-
-  /// Title for dialog if a user wants to unsubscribe in the subscribtion management screen
-  ///
-  /// In en, this message translates to:
-  /// **'Unsubscribe ?'**
-  String get unSubscribeQuestion;
-
   /// No description provided for @clearHistoryQuestion.
   ///
   /// In en, this message translates to:
@@ -1532,12 +1352,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Home'**
   String get home;
-
-  /// Name for user library
-  ///
-  /// In en, this message translates to:
-  /// **'Library'**
-  String get library;
 
   /// Settings label for the settings to allow the user to set up the app sections themselves
   ///
@@ -1593,12 +1407,6 @@ abstract class AppLocalizations {
   /// **'secs'**
   String get secondsShortForm;
 
-  /// Label for switch to allow user to customize video filter and set days of week and time to them
-  ///
-  /// In en, this message translates to:
-  /// **'Filter videos on given times'**
-  String get videoFilterApplyDateToFilter;
-
   /// Title for day selection for the filter
   ///
   /// In en, this message translates to:
@@ -1610,18 +1418,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You can selectively choose days of the week and time to which the filters apply to, for example, avoid sport events spoilers.'**
   String get videoFilterDayOfWeekDescription;
-
-  /// Title for filter start time
-  ///
-  /// In en, this message translates to:
-  /// **'Start time'**
-  String get videoFilterStartTime;
-
-  /// Title for filter end time
-  ///
-  /// In en, this message translates to:
-  /// **'End time'**
-  String get videoFilterEndTime;
 
   /// Readable text on when the filter should apply
   ///
@@ -1653,12 +1449,6 @@ abstract class AppLocalizations {
   /// **'Notifications'**
   String get notifications;
 
-  /// Setting description for notifications
-  ///
-  /// In en, this message translates to:
-  /// **'Enable and review what you are notified about'**
-  String get notificationsDescription;
-
   ///
   ///
   /// In en, this message translates to:
@@ -1688,18 +1478,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'There are  {count, plural, =0{no new videos} =1{1 new video} other{{count} new videos}} in your subscription feed'**
   String subscriptionNotificationContent(num count);
-
-  /// Title for the dialog asking the user to turn off disabling battery optimization when turning on notifications
-  ///
-  /// In en, this message translates to:
-  /// **'Disabling battery optimization required'**
-  String get askForDisableBatteryOptimizationTitle;
-
-  /// Content for the dialog asking the user to turn off disabling battery optimization when turning on notifications
-  ///
-  /// In en, this message translates to:
-  /// **'In order to send notification Clipious needs to run a background service. For it to run smoothly it is required that Clipious is given unrestricted battery usage, tapping ok will open the battery optimization settings.'**
-  String get askForDisableBatteryOptimizationContent;
 
   /// If the users tries to turn on notifications for a channel but hasn't enable notifications in the app we need to turn it on for them
   ///
@@ -1767,36 +1545,6 @@ abstract class AppLocalizations {
   /// **'There are {count, plural, =0{no new videos} =1{1 new video} other{{count} new videos}} in the {playlist} playlist'**
   String playlistNotificationContent(String playlist, num count);
 
-  /// Title for the foreground service running notification when the user wants to receive notifications
-  ///
-  /// In en, this message translates to:
-  /// **'Video monitoring'**
-  String get foregroundServiceNotificationTitle;
-
-  /// Content for the foreground service running notification when the user wants to receive notifications
-  ///
-  /// In en, this message translates to:
-  /// **'Will check for new videos once {hours, select, 1{per hour} 24{a day} other{every {hours} hours}}'**
-  String foregroundServiceNotificationContent(String hours);
-
-  /// Foreground service notification text when checking for new subscription videos
-  ///
-  /// In en, this message translates to:
-  /// **'Checking subscriptions...'**
-  String get foregroundServiceUpdatingSubscriptions;
-
-  /// Foreground service notification text when checking for new playlist videos
-  ///
-  /// In en, this message translates to:
-  /// **'Checking playlists...'**
-  String get foregroundServiceUpdatingPlaylist;
-
-  /// Foreground service notification text when checking for new channel videos
-  ///
-  /// In en, this message translates to:
-  /// **'Checking channels...'**
-  String get foregroundServiceUpdatingChannels;
-
   /// Title for frequency settings
   ///
   /// In en, this message translates to:
@@ -1857,18 +1605,6 @@ abstract class AppLocalizations {
   /// **'Enabling DeArrow can significantly reduce the browsing speed of the app as extra http requests are needed for every single video'**
   String get deArrowWarning;
 
-  /// title for settings sections to allow users to copy their settings as json to make debugging easier
-  ///
-  /// In en, this message translates to:
-  /// **'Copy settings as JSON to clipboard'**
-  String get copySettingsAsJson;
-
-  ///
-  ///
-  /// In en, this message translates to:
-  /// **'Copy the settings as JSON to help debugging if you encounter an issue with the app and decide to raise an issue'**
-  String get copySettingsAsJsonDescription;
-
   /// category for settings related to seeking in a video
   ///
   /// In en, this message translates to:
@@ -1917,30 +1653,6 @@ abstract class AppLocalizations {
   /// **'Enabled'**
   String get enabled;
 
-  /// Title for settings to submit feed back through the app
-  ///
-  /// In en, this message translates to:
-  /// **'Submit feedback'**
-  String get submitFeedback;
-
-  /// Setting tile descriptions for feedback submission
-  ///
-  /// In en, this message translates to:
-  /// **'Found a bug or have a suggestion? Use this tool to take screenshot of the app, annotate and submit feedback'**
-  String get submitFeedbackDescription;
-
-  /// Content of dialog shown before submitting feedback to make sure the user is ok whith where the data is going
-  ///
-  /// In en, this message translates to:
-  /// **'To submit feedback you will need a GitHub account and your screenshot will be submitted to Imgur anonymously.'**
-  String get feedbackDisclaimer;
-
-  /// Title for dialog if something goes wrong while uploading feedback screenshot
-  ///
-  /// In en, this message translates to:
-  /// **'Error while uploading screenshot to Imgur'**
-  String get feedbackScreenshotError;
-
   /// Sort channel videos from newest to oldest
   ///
   /// In en, this message translates to:
@@ -1988,12 +1700,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add Basic Authentication'**
   String get addBasicAuth;
-
-  /// No description provided for @addBasicAuthExplanation.
-  ///
-  /// In en, this message translates to:
-  /// **'If your server requires basic HTTP authentication, add the details below. These are not your invidious account details'**
-  String get addBasicAuthExplanation;
 
   /// No description provided for @addHeader.
   ///
@@ -2067,18 +1773,6 @@ abstract class AppLocalizations {
   /// **'Copy to download folder'**
   String get copyToDownloadFolder;
 
-  /// No description provided for @fileCopiedToDownloadFolder.
-  ///
-  /// In en, this message translates to:
-  /// **'File copied to download folder'**
-  String get fileCopiedToDownloadFolder;
-
-  /// No description provided for @videoDeleted.
-  ///
-  /// In en, this message translates to:
-  /// **'Video deleted'**
-  String get videoDeleted;
-
   /// No description provided for @sleepTimer.
   ///
   /// In en, this message translates to:
@@ -2127,12 +1821,6 @@ abstract class AppLocalizations {
   /// **'When watching a video in full screen, Vertically dragging from the left or the right will adjust the brightness or volume respectively'**
   String get screenControlsExplanation;
 
-  /// No description provided for @retry.
-  ///
-  /// In en, this message translates to:
-  /// **'Retry'**
-  String get retry;
-
   /// No description provided for @forceTvUi.
   ///
   /// In en, this message translates to:
@@ -2144,24 +1832,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Force the interface to be the TV experience, can be useful for some devices that do not have the leanback system config. App restart required'**
   String get forceTvUiExplanation;
-
-  /// No description provided for @noPublicServers.
-  ///
-  /// In en, this message translates to:
-  /// **'No public servers are available'**
-  String get noPublicServers;
-
-  /// No description provided for @tapToSeeHow.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap to see how to host your own'**
-  String get tapToSeeHow;
-
-  /// No description provided for @referToInvidiousWebsiteForHostingInstructions.
-  ///
-  /// In en, this message translates to:
-  /// **'Refer to Invidious website for instructions on how to host invidious'**
-  String get referToInvidiousWebsiteForHostingInstructions;
 }
 
 class _AppLocalizationsDelegate

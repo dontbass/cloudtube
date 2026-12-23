@@ -7,6 +7,7 @@ import 'package:cloudtube/cloudtube/direct.dart';
 import 'package:cloudtube/cloudtube/updater.dart';
 import 'package:cloudtube/cloudtube/tv_scale.dart';
 import 'package:cloudtube/cloudtube/theme.dart';
+import 'package:cloudtube/cloudtube/hud_settings.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:cloudtube/app/states/app.dart';
 import 'package:cloudtube/extensions.dart';
@@ -410,6 +411,14 @@ class TVSettingsScreen extends StatelessWidget {
                   leading: const Icon(Icons.block),
                   description: locals.sponsorBlockDescription,
                   onSelected: openSponsorBlockSettings,
+                ),
+                const SettingsTitle(title: 'Плашка в плеере'),
+                StatefulBuilder(
+                  builder: (context, setLocal) => Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: ctHudTvTiles(() => setLocal(() {})),
+                  ),
                 ),
                 SettingsTitle(title: locals.appearance),
                 SettingsTile(

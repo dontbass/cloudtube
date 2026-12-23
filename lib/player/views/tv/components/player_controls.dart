@@ -1,5 +1,6 @@
 import 'package:cloudtube/cloudtube/avatars.dart';
 import 'package:cloudtube/cloudtube/clock.dart';
+import 'package:cloudtube/cloudtube/player_hud.dart';
 import 'package:cloudtube/cloudtube/storyboard.dart';
 import 'package:cloudtube/cloudtube/chapters.dart';
 import '../../../../cloudtube/sponsor_toast.dart';
@@ -77,6 +78,15 @@ class TvPlayerControls extends StatelessWidget {
                   const Positioned(left: 56, bottom: 120, child: CtSponsorToast()),
                   // «Далее: …» за 10 секунд до конца
                   const Positioned(right: 56, bottom: 120, child: CtUpNextCard()),
+                  // часы, остаток и погода — когда панель плеера скрыта
+                  Positioned(
+                    top: TvOverscan.vertical,
+                    right: TvOverscan.horizontal,
+                    child: CtPlayerHud(
+                      tv: true,
+                      visible: !playerState.isShowUi && !playerState.showSettings && !playerState.showQueue,
+                    ),
+                  ),
                   Positioned(
                     top: 0,
                     left: 0,

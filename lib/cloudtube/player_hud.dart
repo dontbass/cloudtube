@@ -7,6 +7,7 @@ import '../player/states/player.dart';
 import 'clock.dart';
 import 'prefs.dart';
 import 'weather.dart';
+import 'weather_icon.dart';
 
 /// Плашка в правом верхнем углу плеера (телефон, планшет, ТВ): часы, сколько осталось
 /// до конца ролика и погода. Видна только когда кнопки плеера скрыты ([visible]).
@@ -76,19 +77,26 @@ class _CtPlayerHudState extends State<CtPlayerHud> {
     // осталось в реальном времени: на скорости 1,5× ролик закончится раньше
     final leftSec = (length > 0 && !live && speed > 0) ? ((length - pos) / speed).ceil() : 0;
 
-    final fs = widget.tv ? 24.0 : (widget.compact ? 12.0 : 15.0);
+    final base = widget.tv ? 24.0 : (widget.compact ? 12.0 : 16.0);
+    final fs = base * ctHudScale(CtPrefs.hudSize.value);
+    final bg = CtPrefs.hudBg.value;
     final style = TextStyle(
-      color: Colors.white.withValues(alpha: 0.92),
+      color: Colors.white,
       fontSize: fs,
-      fontWeight: FontWeight.w500,
+      fontWeight: FontWeight.w600,
       fontFeatures: const [FontFeature.tabularFigures()],
-      shadows: const [Shadow(blurRadius: 4, color: Colors.black54)],
+      // чёткая тёмная обводка + мягкая тень: текст читается и на белом снегу, и на ярком небе
+      shadows: [
+        Shadow(blurRadius: fs * 0.12, color: Colors.black),
+        Shadow(blurRadius: fs * 0.35, color: Colors.black87),
+        Shadow(offset: Offset(0, fs * 0.06), blurRadius: fs * 0.2, color: Colors.black),
+      ],
       height: 1.1,
     );
     final gap = SizedBox(width: fs * 0.6);
     Widget dot() => Padding(
           padding: EdgeInsets.symmetric(horizontal: fs * 0.1),
-          child: Text('·', style: style.copyWith(color: Colors.white54)),
+          child: Text('·', style: style.copyWith(color: Colors.white70)),
         );
 
     final items = <Widget>[CtClock(style: style)];
@@ -102,7 +110,7 @@ class _CtPlayerHudState extends State<CtPlayerHud> {
                 gap,
                 dot(),
                 gap,
-                CtWeatherIcon(sky: w.sky, day: w.day, size: fs * 1.45, animate: widget.visible),
+                CtWeatherBadge(sky: w.sky, day: w.day, size: fs * 1.6, active: widget.visible),
                 SizedBox(width: fs * 0.3),
                 Text(w.tempText, style: style),
               ]),
@@ -117,10 +125,14 @@ class _CtPlayerHudState extends State<CtPlayerHud> {
           offset: _shifts[_shift],
           child: Container(
             padding: EdgeInsets.symmetric(horizontal: fs * 0.7, vertical: fs * 0.35),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.32),
-              borderRadius: BorderRadius.circular(fs),
-            ),
+            decoration: bg == 0
+                ? null
+                : BoxDecoration(
+                    color: Colors.black.withValues(alpha: bg == 2 ? 0.72 : 0.48),
+                    borderRadius: BorderRadius.circular(fs),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.16), width: 1),
+                    boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 8)],
+                  ),
             child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: items),
           ),
         ),
@@ -135,3 +147,10 @@ String ctHudLeft(int sec) {
   String two(int v) => v.toString().padLeft(2, '0');
   return h > 0 ? '\u2212$h:${two(m)}:${two(s)}' : '\u2212$m:${two(s)}';
 }
+
+/// Множитель размера плашки по настройке «Размер плашки» (0…3).
+double ctHudScale(int size) => const [0.8, 1.0, 1.3, 1.65][size.clamp(0, 3)];
+
+/// Подписи вариантов размера и фона — для экранов настроек.
+const ctHudSizeNames = ['Маленький', 'Средний', 'Крупный', 'Очень крупный'];
+const ctHudBgNames = ['Прозрачный', 'Полупрозрачный', 'Тёмный'];

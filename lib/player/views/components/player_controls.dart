@@ -1,4 +1,5 @@
 import 'package:cloudtube/cloudtube/player_hud.dart';
+import 'package:cloudtube/cloudtube/pause_dim.dart';
 import 'package:cloudtube/cloudtube/chapters.dart';
 import 'package:cloudtube/cloudtube/theme.dart';
 import 'dart:math';
@@ -780,6 +781,14 @@ class PlayerControls extends StatelessWidget {
                               end: 1,
                               duration: animationDuration * 0.75,
                               curve: animationCurve),
+                      // долгая пауза — заставка: часы, дата, погода и прогноз
+                      if (!isMini && !isPip)
+                        Positioned.fill(
+                          child: CtPauseDim(
+                            playing: isPlaying,
+                            tv: false,
+                          ),
+                        ),
                     ],
                   ),
                 ),

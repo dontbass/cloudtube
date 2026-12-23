@@ -148,6 +148,12 @@ abstract final class CtPrefs {
   static final hudRemaining = _bool('ct-hud-remaining', true);
   static final hudWeather = _bool('ct-hud-weather', true);
 
+  /// Размер плашки: 0 — маленький, 1 — средний, 2 — крупный, 3 — очень крупный.
+  static final hudSize = _int('ct-hud-size', 1, min: 0, max: 3);
+
+  /// Фон плашки: 0 — прозрачный (только обводка текста), 1 — полупрозрачный, 2 — тёмный.
+  static final hudBg = _int('ct-hud-bg', 1, min: 0, max: 2);
+
   /// Город для погоды (JSON {name, label, lat, lon}) и последний ответ сервиса погоды (JSON).
   static final weatherCity = _string('ct-weather-city');
   static final weatherCache = _string('ct-weather-cache');

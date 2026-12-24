@@ -254,7 +254,9 @@ class _CtTvRows extends StatelessWidget {
                                     e == HomeDataSource.subscription ||
                                     e == HomeDataSource.trending ||
                                     e == HomeDataSource.popular)
-                                .map((e) {
+                                .indexed
+                                .map((r) {
+                              final (i, e) = r;
                               GlobalKey? key = switch (e) {
                                 (HomeDataSource.popular) => popularTitle,
                                 (HomeDataSource.subscription) =>
@@ -264,6 +266,8 @@ class _CtTvRows extends StatelessWidget {
                               };
 
                               return CtTvRow(
+                                // верхний ряд не прячет строку поиска над собой
+                                toTop: i == 0,
                                 child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -599,6 +603,7 @@ class _CtTvSearchBar extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final bg = colors.surfaceContainerHighest.withValues(alpha: 0.85);
     return CtTvRow(
+      toTop: true,
       child: Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 10, left: 4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [

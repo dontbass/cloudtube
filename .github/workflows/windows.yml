@@ -212,9 +212,11 @@ jobs:
           }
           Start-Sleep -Seconds 25; Shot "TVHOME"
           # стрелка влево с первого ролика раскрывает меню
+          # однофайловая сборка запускает дочерний процесс — ищем окно по заголовку
           $ws = New-Object -ComObject WScript.Shell
-          [void]$ws.AppActivate($p.Id)
-          Start-Sleep -Milliseconds 500
+          $win = Get-Process | Where-Object { $_.MainWindowTitle -eq 'CloudTube' } | Select-Object -First 1
+          if ($win) { [void]$ws.AppActivate($win.Id) } else { [void]$ws.AppActivate('CloudTube') }
+          Start-Sleep -Milliseconds 800
           [System.Windows.Forms.SendKeys]::SendWait("{LEFT}")
           Start-Sleep -Seconds 2; Shot "TVMENU"
           [System.Windows.Forms.SendKeys]::SendWait("{RIGHT}")

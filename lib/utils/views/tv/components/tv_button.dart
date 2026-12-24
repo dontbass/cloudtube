@@ -12,6 +12,9 @@ class TvButton extends StatelessWidget {
   final Function(bool focus)? onFocusChanged;
   final Widget Function(BuildContext context, bool hasFocus)? builder;
 
+  /// Свой узел фокуса (например, чтобы потом поставить фокус на эту кнопку из кода).
+  final FocusNode? focusNode;
+
   const TvButton(
       {super.key,
       this.child,
@@ -21,13 +24,15 @@ class TvButton extends StatelessWidget {
       this.borderRadius,
       this.autofocus,
       this.onFocusChanged,
-      this.builder});
+      this.builder,
+      this.focusNode});
 
   @override
   Widget build(BuildContext context) {
     Brightness brightness = Theme.of(context).brightness;
     ColorScheme colors = Theme.of(context).colorScheme;
     return Focus(
+      focusNode: focusNode,
       autofocus: autofocus ?? false,
       onFocusChange: onFocusChanged,
       onKeyEvent: (node, event) => onPressed != null

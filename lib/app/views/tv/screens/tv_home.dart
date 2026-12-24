@@ -25,6 +25,7 @@ import '../../../../cloudtube/direct.dart';
 import '../../../../cloudtube/tv_nav.dart';
 import 'package:cloudtube/utils/views/tv/components/tv_horizontal_item_list.dart';
 import '../../../../cloudtube/home_feed.dart';
+import '../../../../cloudtube/voice.dart';
 import '../../../../cloudtube/yt_login.dart';
 import '../../../../videos/views/components/popular.dart';
 import '../../../states/app.dart';
@@ -91,9 +92,7 @@ class TvHomeScreen extends StatelessWidget {
         showChannels: true));
   }
 
-  openSearch(BuildContext context) {
-    AutoRouter.of(context).push(const TvSearchRoute());
-  }
+  openSearch(BuildContext context) => _ctOpenSearch(context);
 
   openPlaylists(BuildContext context) {
     AutoRouter.of(context).push(TvPlaylistGridRoute(
@@ -102,9 +101,7 @@ class TvHomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    ColorScheme colors = Theme.of(context).colorScheme;
     TextTheme textTheme = Theme.of(context).textTheme;
-    var locals = AppLocalizations.of(context)!;
     return _CtTvStartup(
       child: PopScope(
       // выход из приложения — двойным «Назад», как в SmartTube
@@ -129,7 +126,17 @@ class TvHomeScreen extends StatelessWidget {
       shortcuts: <LogicalKeySet, Intent>{
         LogicalKeySet(LogicalKeyboardKey.select): const ActivateIntent(),
       },
-      child: BlocProvider(
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: (node, e) {
+          if (e is KeyDownEvent && CtVoice.isVoiceKey(e.logicalKey)) {
+            _ctOpenSearch(node.context ?? context, voice: true);
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: BlocProvider(
         create: (BuildContext context) => TvHomeCubit(false),
         child: Scaffold(
           body: BlocBuilder<TvHomeCubit, bool>(builder: (context, homeState) {
@@ -157,206 +164,43 @@ class TvHomeScreen extends StatelessWidget {
                     ),
                     Positioned(
                       left: 0, top: 0, bottom: 0,
-                      child: AnimatedContainer(
-                      width: homeState ? 236 : 0,
-                      duration: animationDuration ~/ 2,
-                      curve: Curves.easeInOutQuad,
-                      decoration: BoxDecoration(
-                          color: ctIsGlass(colors) ? ctGlassPanel(colors) : colors.surfaceContainer.withValues(alpha: 0.97),
-                          boxShadow: const [BoxShadow(blurRadius: 24, color: Colors.black54)]),
-                      // меню как в SmartTube: скрыто, выезжает поверх лент по стрелке «влево»
-                      child: ClipRect(child: OverflowBox(
-                          alignment: Alignment.topLeft,
-                          minWidth: 236,
-                          maxWidth: 236,
-                          child: Padding(
-                          padding: EdgeInsets.only(
-                              top: TvOverscan.vertical,
-                              left: 16,
-                              bottom: TvOverscan.vertical,
-                              right: 10),
-                          child: FocusScope(
-                              // закрытое меню не участвует в переходах стрелками: «влево» по роликам
-                              // ведёт к соседнему ролику, а меню открывается только с края ряда.
-                              // Сама область меню (во всю высоту) тоже не цель для стрелок — иначе
-                              // «вниз» с верхнего ряда иногда уходило в меню
-                              node: ctTvMenuScope..descendantsAreTraversable = homeState,
-                              skipTraversal: true,
-                              // стрелка вправо из меню — обратно к роликам, туда, откуда пришли
-                              onKeyEvent: (node, e) {
-                                if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.arrowRight) {
-                                  final back = ctTvLastContent;
-                                  if (back != null && back.context != null && back.canRequestFocus) {
-                                    back.requestFocus();
-                                    return KeyEventResult.handled;
-                                  }
-                                  // некуда вернуться (вернулись с другого экрана, старт приложения) —
-                                  // первый видимый ролик слева сверху
-                                  final first = ctTvFirstVisibleContent();
-                                  if (first != null) {
-                                    first.requestFocus();
-                                    return KeyEventResult.handled;
-                                  }
-                                }
-                                return KeyEventResult.ignored;
-                              },
-                              // меню прокручивается, если закреплено много и экран невысокий
-                              child: SingleChildScrollView(child: Column(
-                              mainAxisAlignment: MainAxisAlignment.start,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 18.0),
-                                  child: SizedBox(
-                                      height: 40,
-                                      child: Row(
-                                        children: [
-                                          const AppIcon(
-                                            width: 40,
-                                            height: 40,
-                                          ),
-                                          if (homeState)
-                                            Padding(
-                                                padding: const EdgeInsets.only(
-                                                    left: 16.0),
-                                                child: MenuItemText(
-                                                  'CloudTube',
-                                                  style: textTheme.titleLarge!
-                                                      .copyWith(
-                                                          color:
-                                                              colors.primary),
-                                                ))
-                                        ],
-                                      )),
-                                ),
-                                Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: allowedPages
-                                        .map(
-                                          (e) => Padding(
-                                            padding: const EdgeInsets.only(
-                                                bottom: 4.0),
-                                            child: TvButton(
-                                              onFocusChanged: homeCubit
-                                                  .menuItemFocusChanged,
-                                              onPressed: (context) =>
-                                                  switch (e) {
-                                                (HomeDataSource.search) =>
-                                                  openSearch(context),
-                                                (HomeDataSource.subscription) =>
-                                                  openSubscriptions(context),
-                                                (HomeDataSource.playlist) =>
-                                                  openPlaylists(context),
-                                                (HomeDataSource.trending) =>
-                                                  openTrending(context),
-                                                (HomeDataSource.popular) =>
-                                                  openPopular(context),
-                                                (_) => const SizedBox.shrink()
-                                              },
-                                              unfocusedColor: colors
-                                                  .secondaryContainer
-                                                  .withValues(alpha: 0.0),
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                                                child: Row(
-                                                  children: [
-                                                    Padding(
-                                                      padding:
-                                                          const EdgeInsets.only(
-                                                              right: 8.0),
-                                                      child: Icon(e.getIcon()),
-                                                    ),
-                                                    if (homeState)
-                                                      MenuItemText(
-                                                          e.getLabel(locals))
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        )
-                                        .toList()),
-                                // закреплённые каналы и плейлисты (кнопка «Закрепить в меню» на их экранах)
-                                ValueListenableBuilder<List<CtTvPin>>(
-                                  valueListenable: CtTvPins.list,
-                                  builder: (context, pins, _) => pins.isEmpty
-                                      ? const SizedBox.shrink()
-                                      : Column(mainAxisSize: MainAxisSize.min, children: [
-                                          if (homeState)
-                                            Divider(height: 14, indent: 10, endIndent: 10, color: colors.outlineVariant),
-                                          for (final p in pins)
-                                            Padding(
-                                              padding: const EdgeInsets.only(bottom: 4.0),
-                                              child: TvButton(
-                                                onFocusChanged: homeCubit.menuItemFocusChanged,
-                                                onPressed: (context) => CtTvPins.open(context, p),
-                                                unfocusedColor: colors.secondaryContainer.withValues(alpha: 0.0),
-                                                child: Padding(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                                                  child: Row(children: [
-                                                    Padding(
-                                                      padding: const EdgeInsets.only(right: 8.0),
-                                                      child: Icon(p.isChannel
-                                                          ? Icons.account_circle_outlined
-                                                          : Icons.playlist_play_rounded),
-                                                    ),
-                                                    if (homeState)
-                                                      Flexible(child: MenuItemText(p.name)),
-                                                  ]),
-                                                ),
-                                              ),
-                                            ),
-                                          if (homeState)
-                                            Divider(height: 14, indent: 10, endIndent: 10, color: colors.outlineVariant),
-                                        ]),
-                                ),
-                                TvButton(
-                                  onFocusChanged:
-                                      homeCubit.menuItemFocusChanged,
-                                  onPressed: (context) => Navigator.of(context).push(MaterialPageRoute(
-                                      builder: (_) => ctDirectActive ? const CtYtLoginScreen() : const CtTvLinkScreen())),
-                                  unfocusedColor: colors.secondaryContainer
-                                      .withValues(alpha: 0.0),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                                    child: Row(
-                                      children: [
-                                        const Padding(
-                                          padding: EdgeInsets.only(right: 8.0),
-                                          child: Icon(Icons.qr_code_2),
-                                        ),
-                                        if (homeState)
-                                          MenuItemText(ctDirectActive ? 'Вход в YouTube' : 'Вход с телефона')
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                TvButton(
-                                  onFocusChanged:
-                                      homeCubit.menuItemFocusChanged,
-                                  onPressed: (context) => openSettings(context),
-                                  unfocusedColor: colors.secondaryContainer
-                                      .withValues(alpha: 0.0),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                                    child: Row(
-                                      children: [
-                                        const Padding(
-                                          padding: EdgeInsets.only(right: 8.0),
-                                          child: Icon(Icons.settings),
-                                        ),
-                                        if (homeState)
-                                          MenuItemText(locals.settings)
-                                      ],
-                                    ),
-                                  ),
-                                )
-                              ])))))),
+                      // меню как у YouTube: слева всегда видна колонка иконок,
+                      // стрелка «влево» с края лент раскрывает её с подписями поверх лент
+                      child: _CtTvMenu(
+                        expanded: homeState,
+                        pages: allowedPages,
+                        onFocus: homeCubit.menuItemFocusChanged,
+                        onPage: (context, e) {
+                          switch (e) {
+                            case HomeDataSource.search:
+                              openSearch(context);
+                            case HomeDataSource.subscription:
+                              openSubscriptions(context);
+                            case HomeDataSource.playlist:
+                              openPlaylists(context);
+                            case HomeDataSource.trending:
+                              openTrending(context);
+                            case HomeDataSource.popular:
+                              openPopular(context);
+                            default:
+                              break;
+                          }
+                        },
+                        onSettings: openSettings,
+                      ),
                     ),
+                    // справа вверху — логотип и часы (как у YouTube на ТВ логотип в углу)
+                    Positioned(
+                      top: 20,
+                      right: 36,
+                      child: IgnorePointer(
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          const CtClock(),
+                          const SizedBox(width: 16),
+                          const AppIcon(width: 30, height: 30),
+                        ]),
+                      ),
                     ),
-                    // часы в правом верхнем углу (как в SmartTube)
-                    const Positioned(top: 20, right: 36, child: IgnorePointer(child: CtClock())),
                   ],
                 ),
               );
@@ -364,7 +208,7 @@ class TvHomeScreen extends StatelessWidget {
           }),
         ),
       ),
-    )));
+    ))));
   }
 }
 
@@ -395,13 +239,17 @@ class _CtTvRows extends StatelessWidget {
                               top: TvOverscan.vertical,
                               bottom: TvOverscan.vertical,
                               right: TvOverscan.horizontal,
-                              left: TvOverscan.horizontal),
+                              // слева всегда видна колонка иконок меню
+                              left: ctTvRailWidth),
                           child: ListView(
                             controller: homeCubit.scrollController,
                             physics: const NeverScrollableScrollPhysics(),
                             shrinkWrap: true,
                             // crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [...allowedPages
+                            children: [
+                              // поиск с микрофоном вверху главной, как у YouTube
+                              const _CtTvSearchBar(),
+                              ...allowedPages
                                 .where((e) =>
                                     e == HomeDataSource.subscription ||
                                     e == HomeDataSource.trending ||
@@ -516,9 +364,14 @@ FocusNode? ctTvFirstVisibleContent() {
   return best;
 }
 
+/// Пункт «Главная» в меню ТВ: на него встаёт фокус при первом открытии меню.
+final ctTvMenuHome = FocusNode(debugLabel: 'ct-tv-menu-home');
+
 void ctOpenTvMenu() {
   if (ctTvMenuScope.focusedChild != null) {
     ctTvMenuScope.focusedChild!.requestFocus();
+  } else if (ctTvMenuHome.context != null && ctTvMenuHome.canRequestFocus) {
+    ctTvMenuHome.requestFocus();
   } else {
     // закрытое меню исключено из обхода стрелками — фокусируем первый пункт напрямую
     final first = ctTvMenuScope.descendants
@@ -529,5 +382,258 @@ void ctOpenTvMenu() {
     } else {
       ctTvMenuScope.requestFocus();
     }
+  }
+}
+
+
+/// Открыть поиск на ТВ; [voice] — сразу голосовой ввод.
+void _ctOpenSearch(BuildContext context, {bool voice = false}) {
+  if (voice) CtVoice.requestOnOpen();
+  AutoRouter.of(context).push(const TvSearchRoute());
+}
+
+/// Ширина свёрнутого меню ТВ — колонки иконок, которая всегда видна слева.
+const ctTvRailWidth = 88.0;
+
+/// Ширина раскрытого меню (с подписями).
+const _ctTvMenuWidth = 300.0;
+
+/// Отступ пунктов меню от левого края: иконка встаёт по центру свёрнутой колонки.
+const _ctTvMenuPad = 20.0;
+
+/// Боковое меню главного экрана ТВ, как у YouTube: свёрнутое — колонка иконок без фона,
+/// раскрытое (фокус в меню) — панель с подписями поверх лент.
+/// Сверху — вход в аккаунт, затем разделы (поиск первым), закреплённые каналы, внизу настройки.
+class _CtTvMenu extends StatelessWidget {
+  final bool expanded;
+  final List<HomeDataSource> pages;
+  final void Function(bool focus) onFocus;
+  final void Function(BuildContext context, HomeDataSource page) onPage;
+  final void Function(BuildContext context) onSettings;
+
+  const _CtTvMenu({
+    required this.expanded,
+    required this.pages,
+    required this.onFocus,
+    required this.onPage,
+    required this.onSettings,
+  });
+
+  /// Стрелка вправо из меню — обратно к роликам, туда, откуда пришли.
+  KeyEventResult _keys(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.arrowRight) return KeyEventResult.ignored;
+    final back = ctTvLastContent;
+    if (back != null && back.context != null && back.canRequestFocus) {
+      back.requestFocus();
+      return KeyEventResult.handled;
+    }
+    // некуда вернуться (вернулись с другого экрана, старт приложения) — первый видимый ролик
+    final first = ctTvFirstVisibleContent();
+    if (first != null) {
+      first.requestFocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final locals = AppLocalizations.of(context)!;
+    final panel = ctIsGlass(colors) ? ctGlassPanel(colors) : colors.surfaceContainer.withValues(alpha: 0.97);
+    // поиск — первым пунктом, остальные разделы — в порядке из настроек
+    final ordered = [
+      ...pages.where((e) => e == HomeDataSource.search),
+      ...pages.where((e) => e != HomeDataSource.search),
+    ];
+
+    Widget item(IconData icon, String label, void Function(BuildContext) onPressed, {bool current = false}) =>
+        _CtTvMenuItem(
+          // первое открытие меню — фокус на текущем разделе (главной), а не на верхнем пункте
+          focusNode: current ? ctTvMenuHome : null,
+          icon: icon,
+          label: label,
+          expanded: expanded,
+          current: current,
+          onFocus: onFocus,
+          onPressed: onPressed,
+        );
+
+    return AnimatedContainer(
+      width: expanded ? _ctTvMenuWidth : ctTvRailWidth,
+      duration: animationDuration ~/ 2,
+      curve: Curves.easeInOutQuad,
+      decoration: BoxDecoration(
+        // свёрнутое — без фона, как у YouTube; раскрытое — панель поверх лент
+        color: expanded ? panel : panel.withValues(alpha: 0),
+        boxShadow: [BoxShadow(blurRadius: 24, color: Colors.black.withValues(alpha: expanded ? 0.54 : 0))],
+      ),
+      child: ClipRect(
+        child: OverflowBox(
+          alignment: Alignment.topLeft,
+          minWidth: _ctTvMenuWidth,
+          maxWidth: _ctTvMenuWidth,
+          child: Padding(
+            padding: const EdgeInsets.only(
+                top: TvOverscan.vertical, bottom: TvOverscan.vertical, left: _ctTvMenuPad, right: 12),
+            child: FocusScope(
+              // свёрнутое меню не участвует в переходах стрелками: «влево» по роликам ведёт
+              // к соседнему ролику, а меню открывается только с края ряда
+              node: ctTvMenuScope..descendantsAreTraversable = expanded,
+              skipTraversal: true,
+              onKeyEvent: _keys,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                item(
+                  Icons.account_circle_outlined,
+                  ctDirectActive ? 'Вход в YouTube' : 'Вход с телефона',
+                  (context) => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => ctDirectActive ? const CtYtLoginScreen() : const CtTvLinkScreen())),
+                ),
+                const SizedBox(height: 16),
+                // разделов и закреплённых каналов может быть много — середина прокручивается
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      for (final e in ordered)
+                        item(e.getIcon(), e.getLabel(locals), (context) => onPage(context, e),
+                            current: e == HomeDataSource.popular),
+                      // закреплённые каналы и плейлисты (кнопка «Закрепить в меню» на их экранах)
+                      ValueListenableBuilder<List<CtTvPin>>(
+                        valueListenable: CtTvPins.list,
+                        builder: (context, pins, _) => pins.isEmpty
+                            ? const SizedBox.shrink()
+                            : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 6),
+                                  child: SizedBox(
+                                    width: expanded ? _ctTvMenuWidth - _ctTvMenuPad - 12 : 48,
+                                    child: Divider(height: 1, color: colors.outlineVariant),
+                                  ),
+                                ),
+                                for (final p in pins)
+                                  item(p.isChannel ? Icons.account_circle_outlined : Icons.playlist_play_rounded,
+                                      p.name, (context) => CtTvPins.open(context, p)),
+                              ]),
+                      ),
+                    ]),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                item(Icons.settings_outlined, locals.settings, onSettings),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Пункт меню ТВ: круглая кнопка с иконкой; в раскрытом меню — во всю ширину с подписью.
+class _CtTvMenuItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool expanded;
+
+  /// Текущий раздел (главная) — иконка ярче остальных, как у YouTube.
+  final bool current;
+  final void Function(bool focus) onFocus;
+  final void Function(BuildContext context) onPressed;
+  final FocusNode? focusNode;
+
+  const _CtTvMenuItem({
+    this.focusNode,
+    required this.icon,
+    required this.label,
+    required this.expanded,
+    required this.current,
+    required this.onFocus,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: TvButton(
+        focusNode: focusNode,
+        onFocusChanged: onFocus,
+        onPressed: onPressed,
+        unfocusedColor: colors.secondaryContainer.withValues(alpha: 0),
+        builder: (context, hasFocus) {
+          // в фокусе цвет задаёт сама кнопка; без фокуса текущий раздел — ярче
+          final color = hasFocus ? null : (current ? colors.onSurface : colors.onSurfaceVariant);
+          return SizedBox(
+            width: expanded ? _ctTvMenuWidth - _ctTvMenuPad - 12 : 48,
+            height: 48,
+            child: Row(children: [
+              SizedBox(width: 48, child: Icon(icon, size: 26, color: color)),
+              if (expanded)
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 10, right: 12),
+                    child: MenuItemText(label,
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: current ? FontWeight.w700 : FontWeight.w500,
+                            color: color)),
+                  ),
+                ),
+            ]),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Строка «Поиск» с микрофоном вверху главной ТВ. Микрофон виден, только если на приставке
+/// есть распознавание речи.
+class _CtTvSearchBar extends StatelessWidget {
+  const _CtTvSearchBar();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final bg = colors.surfaceContainerHighest.withValues(alpha: 0.85);
+    return CtTvRow(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 4, bottom: 10, left: 4),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          ValueListenableBuilder<bool>(
+            valueListenable: CtVoice.available,
+            builder: (context, ok, _) => !ok
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(right: 14),
+                    child: TvButton(
+                      unfocusedColor: bg,
+                      onPressed: (context) => _ctOpenSearch(context, voice: true),
+                      child: const SizedBox(width: 52, height: 52, child: Icon(Icons.mic_none_rounded, size: 28)),
+                    ),
+                  ),
+          ),
+          TvButton(
+            unfocusedColor: bg,
+            onPressed: (context) => _ctOpenSearch(context),
+            child: SizedBox(
+              // уже экрана с крупным масштабом: справа остаётся место для часов и логотипа
+              width: 440,
+              height: 52,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 22),
+                child: Row(children: [
+                  const Icon(Icons.search_rounded, size: 26),
+                  const SizedBox(width: 14),
+                  Text('Поиск', style: textTheme.titleMedium),
+                ]),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
   }
 }

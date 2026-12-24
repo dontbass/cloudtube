@@ -9,6 +9,7 @@ import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import androidx.annotation.NonNull
 import androidx.core.content.FileProvider
 import cl.puntito.simple_pip_mode.PipCallbackHelper
@@ -23,6 +24,7 @@ import java.net.Proxy
 import java.net.ProxySelector
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.Locale
 
 class MainActivity : AudioServiceActivity() {
     private var callbackHelper = PipCallbackHelper()
@@ -49,6 +51,31 @@ class MainActivity : AudioServiceActivity() {
                         type = "*/*"
                     }
                     ctFileStart(intent, CT_REQ_OPEN, null, result)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        // CloudTube: голосовой поиск — системное распознавание речи (микрофон пульта или телефона)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cloudtube/voice").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "available" -> result.success(
+                    try { packageManager.queryIntentActivities(ctVoiceIntent(), 0).isNotEmpty() } catch (e: Exception) { false })
+                "listen" -> {
+                    val intent = ctVoiceIntent()
+                    if (intent.resolveActivity(packageManager) == null) {
+                        result.error("novoice", "нет распознавания речи", null)
+                        return@setMethodCallHandler
+                    }
+                    // повторное нажатие, пока открыто окно распознавания: прежний запрос завершаем пустым
+                    ctVoiceResult?.success(null)
+                    ctVoiceResult = result
+                    try {
+                        startActivityForResult(intent, CT_REQ_VOICE)
+                    } catch (e: Exception) {
+                        ctVoiceResult = null
+                        result.error("novoice", e.message, null)
+                    }
                 }
                 else -> result.notImplemented()
             }
@@ -150,6 +177,16 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    private val CT_REQ_VOICE = 7303
+    private var ctVoiceResult: MethodChannel.Result? = null
+
+    private fun ctVoiceIntent(): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+        putExtra(RecognizerIntent.EXTRA_PROMPT, "Скажите, что найти")
+        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+    }
+
     private val CT_REQ_SAVE = 7301
     private val CT_REQ_OPEN = 7302
     private var ctFileResult: MethodChannel.Result? = null
@@ -173,6 +210,15 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == CT_REQ_VOICE) {
+            val r = ctVoiceResult ?: return
+            ctVoiceResult = null
+            val text = if (resultCode == RESULT_OK)
+                data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            else null
+            r.success(text)
+            return
+        }
         if (requestCode != CT_REQ_SAVE && requestCode != CT_REQ_OPEN) {
             super.onActivityResult(requestCode, resultCode, data)
             return

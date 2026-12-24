@@ -16,6 +16,7 @@ import 'package:cloudtube/cloudtube/desktop_player.dart';
 import 'dart:async';
 import 'dart:io';
 
+import 'cloudtube/voice.dart';
 import 'cloudtube/sponsor_toast.dart';
 import 'cloudtube/yt_fast.dart';
 import 'cloudtube/tv_nav.dart';
@@ -124,6 +125,8 @@ Future<void> main(List<String> args) async {
 
   ctThemeVariant.value = CtPrefs.variant;
   ctCompactMode.value = ctCompactModeFromPrefs();
+  // голосовой поиск: есть ли на устройстве распознавание речи (не задерживает запуск)
+  unawaited(CtVoice.init());
 
   // автотест сборки (CI): режим без сервера и, при желании, сразу открыть видео
   if (ctDesktop && Platform.environment['CT_SMOKE_DIRECT'] == '1') {
@@ -131,6 +134,10 @@ Future<void> main(List<String> args) async {
     await db.upsertServer(s.copyWith(inUse: true));
     await db.useServer(s.copyWith(inUse: true));
     await CtPrefs.onboardingDone.set(true);
+    // снимок интерфейса ТВ (меню, строка поиска) — на компьютере в режиме ТВ
+    if (Platform.environment['CT_SMOKE_TV'] == '1') {
+      await db.saveSetting(SettingsValue(forceTvUiSettingName, 'true'));
+    }
     final vid = Platform.environment['CT_SMOKE_VIDEO'];
     if (vid != null && vid.isNotEmpty) {
       Future.delayed(const Duration(seconds: 12), () => CtDesktopPlayer.open(Video(videoId: vid)));

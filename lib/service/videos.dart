@@ -2,7 +2,19 @@ part of '../service.dart';
 
 /// Запросы: видео, поиск, тренды, SponsorBlock, DeArrow, дизлайки.
 mixin VideoApi on ServiceBase {
-  Future<Video> getVideo(String videoId, {Server? serverOverride}) async {
+  /// Видео для просмотра: если ролик подготовлен заранее ([CtPrefetch]) — сразу он,
+  /// иначе запрос в сеть.
+  Future<Video> getVideo(String videoId, {Server? serverOverride}) {
+    final ready = serverOverride == null ? CtPrefetch.take(videoId) : null;
+    if (ready != null) {
+      // подготовка не удалась — обычный запрос
+      return ready.catchError((Object _) => fetchVideo(videoId));
+    }
+    return fetchVideo(videoId, serverOverride: serverOverride);
+  }
+
+  /// Видео из сети (без предзагрузки).
+  Future<Video> fetchVideo(String videoId, {Server? serverOverride}) async {
     var req = await buildRequest(urlGetVideo,
         pathParams: {':id': videoId},
         utf16: true,

@@ -2,6 +2,7 @@ import 'package:cloudtube/cloudtube/history_days.dart';
 import 'package:cloudtube/cloudtube/chapters.dart';
 import '../../cloudtube/sponsor_toast.dart';
 import '../../cloudtube/up_next.dart';
+import '../../cloudtube/prefetch.dart';
 import 'package:cloudtube/cloudtube/platform.dart';
 import 'package:cloudtube/cloudtube/desktop_player.dart';
 import 'dart:async';
@@ -375,6 +376,9 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
       }
     }
   }
+
+  /// Следующий ролик, который уже начали готовить заранее (чтобы не просить повторно каждую секунду).
+  String? _ctWarmedNext;
 
   bool _ctSbMuted = false;
   bool _ctSbWasMuted = false;
@@ -835,6 +839,14 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
     }
     final left = len - state.position.inSeconds;
     if (left <= 40 && _ctRecsFor != cur.videoId) unawaited(_ctLoadRecs(cur.videoId));
+    // следующий ролик готовим заранее — после текущего он запустится без ожидания
+    if (left <= 40 && left > 0) {
+      final next = _ctNextCandidate();
+      if (next != null && _ctWarmedNext != next.videoId) {
+        _ctWarmedNext = next.videoId;
+        unawaited(CtPrefetch.warm(next.videoId));
+      }
+    }
     if (left > 10 || left < 0) {
       if (ctUpNext.value != null) ctUpNext.value = null;
       return;

@@ -144,6 +144,9 @@ abstract final class CtPrefs {
   static final ytWebIdentity = _string('ct_yt_web_identity');
 
   /// Плашка в плеере (правый верхний угол, когда кнопки скрыты): часы, остаток ролика, погода.
+  /// Предзагрузка видео: 0 — выключена, 1 — кроме мобильного интернета, 2 — всегда.
+  static final prefetch = _int('ct-prefetch', 1, min: 0, max: 2);
+
   static final hud = _bool('ct-hud', true);
   static final hudClock = _bool('ct-hud-clock', true);
   static final hudRemaining = _bool('ct-hud-remaining', true);

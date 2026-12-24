@@ -17,6 +17,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../channels/views/screens/channel.dart' show ctSubscribers;
 import '../../../cloudtube/ui_state.dart';
+import '../../../cloudtube/voice.dart';
 import '../../../settings/states/settings.dart';
 import '../../states/search.dart';
 
@@ -74,6 +75,14 @@ class _SearchViewState extends State<_SearchView> {
     }
   }
 
+  /// Голосовой поиск: сказанное сразу ищется.
+  Future<void> _voice() async {
+    _focus.unfocus();
+    final text = await CtVoice.listen();
+    if (!mounted || text == null) return;
+    _setText(text, submit: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<SearchCubit, SearchState>(builder: (context, s) {
@@ -96,8 +105,12 @@ class _SearchViewState extends State<_SearchView> {
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(28), borderSide: BorderSide.none),
+                // пустое поле — микрофон (если есть распознавание речи), с текстом — «Очистить»
                 suffixIcon: s.text.isEmpty
-                    ? null
+                    ? (CtVoice.available.value
+                        ? IconButton(
+                            tooltip: 'Голосовой поиск', icon: const Icon(Icons.mic_none_rounded), onPressed: _voice)
+                        : null)
                     : IconButton(
                         tooltip: 'Очистить',
                         icon: const Icon(Icons.close_rounded),

@@ -108,7 +108,11 @@ class CtTvRow extends StatefulWidget {
   /// Выравнивание ряда по высоте экрана: 0 — вверху.
   final double alignment;
 
-  const CtTvRow({super.key, required this.child, this.alignment = 0.0});
+  /// Верхний ряд экрана: при фокусе прокрутить в самое начало, чтобы было видно и то,
+  /// что над ним (строку поиска на главной).
+  final bool toTop;
+
+  const CtTvRow({super.key, required this.child, this.alignment = 0.0, this.toTop = false});
 
   @override
   State<CtTvRow> createState() => _CtTvRowState();
@@ -123,6 +127,18 @@ class _CtTvRowState extends State<CtTvRow> {
       onFocusChange: (f) {
         // мышью ряд под курсором не двигаем (плитки уехали бы из-под него), листают колесом
         if (!f || ctMouseActive.value) return;
+        if (widget.toTop) {
+          // все вертикальные прокрутки снаружи (список рядов внутри прокручиваемой страницы) — в начало
+          var scrollable = Scrollable.maybeOf(context);
+          while (scrollable != null) {
+            final pos = scrollable.position;
+            if (axisDirectionToAxis(scrollable.axisDirection) == Axis.vertical && pos.pixels > pos.minScrollExtent) {
+              pos.animateTo(pos.minScrollExtent, duration: const Duration(milliseconds: 180), curve: Curves.easeOutCubic);
+            }
+            scrollable = Scrollable.maybeOf(scrollable.context);
+          }
+          return;
+        }
         Scrollable.ensureVisible(context,
             alignment: widget.alignment, duration: const Duration(milliseconds: 180), curve: Curves.easeOutCubic);
       },

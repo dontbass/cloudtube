@@ -102,6 +102,7 @@ class VideoPlayerSettingsScreen extends StatelessWidget {
                   description: Text(locals.screenControlsExplanation),
                 ),
               ]),
+              ctPrefetchSettingsSection(() => setLocal(() {})),
               ctHudSettingsSection(() => setLocal(() {})),
               SettingsSection(title: Text(locals.seeking), tiles: [
                 SettingsTile(

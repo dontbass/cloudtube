@@ -20,6 +20,7 @@ import '../../../../router.dart';
 import '../../../../utils.dart';
 import '../../../../cloudtube/tv_channels.dart';
 import '../../../../cloudtube/tv_nav.dart';
+import '../../../../cloudtube/voice.dart';
 import '../../../../globals.dart';
 import '../../../../settings/states/settings.dart';
 import '../../../states/search.dart';
@@ -79,6 +80,12 @@ class _TvSearchBodyState extends State<_TvSearchBody> {
   void initState() {
     super.initState();
     _controller.addListener(() => context.read<SearchCubit>().onTextChanged(_controller.text));
+    // открыли с микрофона (кнопка на главной или на пульте) — сразу слушаем
+    if (CtVoice.takeOnOpen()) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _voice();
+      });
+    }
   }
 
   @override
@@ -110,7 +117,19 @@ class _TvSearchBodyState extends State<_TvSearchBody> {
     context.read<SearchCubit>().submit(t);
   }
 
-  /// Системная клавиатура (в том числе голосовой ввод с пульта) — прежний экран ввода.
+  /// Голосовой ввод: сказанное сразу ищется. Без распознавания речи на устройстве —
+  /// системная клавиатура (у некоторых в ней есть свой микрофон).
+  Future<void> _voice() async {
+    if (!CtVoice.available.value) {
+      _systemKeyboard();
+      return;
+    }
+    final text = await CtVoice.listen();
+    if (!mounted || text == null) return;
+    _submit(text);
+  }
+
+  /// Системная клавиатура — прежний экран ввода.
   void _systemKeyboard() {
     AutoRouter.of(context).push(TvTextFieldRoute(
         controller: _controller, autocorrect: true, textInputAction: TextInputAction.search, onSubmitted: _submit));
@@ -131,6 +150,10 @@ class _TvSearchBodyState extends State<_TvSearchBody> {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     if (e.logicalKey == LogicalKeyboardKey.backspace) {
       _backspace();
+      return KeyEventResult.handled;
+    }
+    if (e is KeyDownEvent && CtVoice.isVoiceKey(e.logicalKey)) {
+      _voice();
       return KeyEventResult.handled;
     }
     final ch = e.character;
@@ -237,7 +260,7 @@ class _TvSearchBodyState extends State<_TvSearchBody> {
                         onFocus: (f) {
                           if (f) _lastKey = 'system';
                         },
-                        onPressed: _systemKeyboard,
+                        onPressed: _voice,
                         child: const Icon(Icons.mic_none_rounded)),
                     _Key(
                         node: _node('search'),

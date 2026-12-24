@@ -5,6 +5,7 @@ import '../router.dart';
 import '../settings/views/tv/screens/settings.dart' as tvs;
 import '../utils/views/components/select_list_dialog.dart';
 import 'player_hud.dart';
+import 'prefetch.dart';
 import 'prefs.dart';
 import 'settings_ui.dart';
 import 'weather.dart';
@@ -172,3 +173,42 @@ List<Widget> ctHudTvTiles(VoidCallback changed) {
       ),
   ];
 }
+
+const _prefetchHint = 'Ролик готовится заранее и запускается почти сразу: на ТВ — плитка в фокусе, '
+    'во время просмотра — следующее видео';
+
+/// Предзагрузка видео: телефон и планшет.
+SettingsSection ctPrefetchSettingsSection(VoidCallback changed) {
+  return SettingsSection(title: const Text('Быстрый запуск'), tiles: [
+    SettingsTile.navigation(
+      leading: const Icon(Icons.bolt),
+      title: const Text('Предзагрузка видео'),
+      description: const Text(_prefetchHint),
+      value: Text(CtPrefetch.modeNames[CtPrefs.prefetch.value]),
+      onPressed: (context) => SelectList.show<int>(context,
+          values: [for (var i = 0; i < CtPrefetch.modeNames.length; i++) i],
+          value: CtPrefs.prefetch.value,
+          itemBuilder: (i, selected) => Text(CtPrefetch.modeNames[i],
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyLarge
+                  ?.copyWith(color: selected ? Theme.of(context).colorScheme.primary : null)),
+          onSelect: (i) async {
+            await CtPrefs.prefetch.set(i);
+            changed();
+          },
+          title: 'Предзагрузка видео'),
+    ),
+  ]);
+}
+
+/// То же для ТВ: ОК переключает режим по кругу.
+Widget ctPrefetchTvTile(VoidCallback changed) => tvs.SettingsTile(
+      title: 'Предзагрузка видео',
+      leading: const Icon(Icons.bolt),
+      description: '${CtPrefetch.modeNames[CtPrefs.prefetch.value]}. $_prefetchHint',
+      onSelected: (_) async {
+        await CtPrefs.prefetch.set((CtPrefs.prefetch.value + 1) % CtPrefetch.modeNames.length);
+        changed();
+      },
+    );

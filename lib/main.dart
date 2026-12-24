@@ -17,6 +17,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'cloudtube/voice.dart';
+import 'app/views/tv/screens/tv_home.dart' show ctOpenTvMenu;
 import 'cloudtube/sponsor_toast.dart';
 import 'cloudtube/yt_fast.dart';
 import 'cloudtube/tv_nav.dart';
@@ -137,6 +138,8 @@ Future<void> main(List<String> args) async {
     // снимок интерфейса ТВ (меню, строка поиска) — на компьютере в режиме ТВ
     if (Platform.environment['CT_SMOKE_TV'] == '1') {
       await db.saveSetting(SettingsValue(forceTvUiSettingName, 'true'));
+      // через 30 с раскрыть боковое меню — для второго снимка
+      Future.delayed(const Duration(seconds: 30), ctOpenTvMenu);
     }
     final vid = Platform.environment['CT_SMOKE_VIDEO'];
     if (vid != null && vid.isNotEmpty) {

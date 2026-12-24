@@ -211,17 +211,8 @@ jobs:
             Write-Host "$name-JPEG-END"
           }
           Start-Sleep -Seconds 25; Shot "TVHOME"
-          # стрелка влево с первого ролика раскрывает меню
-          # однофайловая сборка запускает дочерний процесс — ищем окно по заголовку
-          $ws = New-Object -ComObject WScript.Shell
-          $win = Get-Process | Where-Object { $_.MainWindowTitle -eq 'CloudTube' } | Select-Object -First 1
-          if ($win) { [void]$ws.AppActivate($win.Id) } else { [void]$ws.AppActivate('CloudTube') }
-          Start-Sleep -Milliseconds 800
-          [System.Windows.Forms.SendKeys]::SendWait("{LEFT}")
-          Start-Sleep -Seconds 2; Shot "TVMENU"
-          [System.Windows.Forms.SendKeys]::SendWait("{RIGHT}")
-          [System.Windows.Forms.SendKeys]::SendWait("{UP}")
-          Start-Sleep -Seconds 2; Shot "TVSEARCHBAR"
+          # приложение само раскрывает меню на 30-й секунде (CT_SMOKE_TV)
+          Start-Sleep -Seconds 9; Shot "TVMENU"
           if ($p.HasExited) { Write-Host "TV: приложение закрылось" } else { Write-Host "TV: работает"; Stop-Process -Id $p.Id -Force }
           Start-Sleep -Seconds 1
           Get-Content tv.out.txt -ErrorAction SilentlyContinue | Select-String -Pattern "SEVERE|Error|Exception" | Select-Object -Last 40

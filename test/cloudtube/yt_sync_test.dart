@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:cloudtube/cloudtube/yt_account.dart';
 import 'package:cloudtube/cloudtube/yt_sync.dart';
 import 'package:cloudtube/globals.dart';

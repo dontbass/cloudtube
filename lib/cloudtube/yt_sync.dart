@@ -128,7 +128,7 @@ abstract final class CtYtSync {
       if (p >= 0.9) p = 1; // как в приложении: 90% и больше — просмотрено
       try {
         if (p > db.getVideoProgress(id) + 0.01) {
-          unawaited(db.saveProgress(db_progress.Progress.named(progress: p, videoId: id)));
+          db.saveProgress(db_progress.Progress.named(progress: p, videoId: id));
         }
       } catch (_) {}
     }

@@ -10,6 +10,9 @@ import 'package:flutter/material.dart';
 
 import 'server_caps.dart';
 import 'theme.dart';
+import 'yt_sync.dart';
+import '../main.dart' show isTv;
+import '../home/views/components/home.dart' show smallVideoViewHeight;
 
 /// Вкладки как в приложении YouTube: Главная · Shorts · Музыка · Сейчас в эфире …
 /// «Главная» — наша лента /api/v1/popular, остальное — разделы сервиса ленты (поиск q=ct:<раздел>).
@@ -93,6 +96,9 @@ class CtHomeFeed extends StatefulWidget {
 class _CtHomeFeedState extends State<CtHomeFeed> {
   late int index = widget.initialIndex;
 
+  /// Полосу «Продолжить просмотр» закрыли крестиком (до перезапуска).
+  static bool _continueClosed = false;
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -131,6 +137,9 @@ class _CtHomeFeedState extends State<CtHomeFeed> {
             },
           ),
         ),
+        // недосмотренное из истории аккаунта YouTube — над «Главной»
+        if (index == 0 && CtYtSync.enabled && !_continueClosed && !isTv)
+          _CtContinueStrip(onClose: () => setState(() => _continueClosed = true)),
         Expanded(
           child: VideoList<Video>(
             key: ValueKey('ct-section-${section.id}'),
@@ -196,5 +205,60 @@ class CtPagedList<T> extends PaginatedList<T> {
     page = 1;
     hasMore = true;
     return getItems();
+  }
+}
+
+
+/// Полоса «Продолжить просмотр» над «Главной» (телефон, планшет): недосмотренное из истории
+/// аккаунта YouTube, в том числе начатое на ТВ. Пустая — не показывается; крестик — скрыть.
+class _CtContinueStrip extends StatefulWidget {
+  final VoidCallback onClose;
+
+  const _CtContinueStrip({required this.onClose});
+
+  @override
+  State<_CtContinueStrip> createState() => _CtContinueStripState();
+}
+
+class _CtContinueStripState extends State<_CtContinueStrip> {
+  late final Future<List<Video>> _videos =
+      CtYtSync.continueWatching().catchError((Object _) => const <Video>[]);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return FutureBuilder<List<Video>>(
+      future: _videos,
+      builder: (context, snap) {
+        final list = snap.data ?? const <Video>[];
+        if (list.isEmpty) return const SizedBox.shrink();
+        return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 12, top: 4),
+            child: Row(children: [
+              Expanded(
+                child: Text('Продолжить просмотр',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(color: colors.onSurfaceVariant)),
+              ),
+              IconButton(
+                tooltip: 'Скрыть',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.close_rounded, size: 20),
+                onPressed: widget.onClose,
+              ),
+            ]),
+          ),
+          SizedBox(
+            height: smallVideoViewHeight,
+            child: VideoList<Video>(
+              scrollDirection: Axis.horizontal,
+              small: true,
+              paginatedVideoList: SingleEndpointList<Video>(() async => list),
+            ),
+          ),
+          const SizedBox(height: 6),
+        ]);
+      },
+    );
   }
 }

@@ -5,6 +5,9 @@ import 'dart:isolate';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
+import 'nodpi.dart';
+import 'nodpi_guard.dart';
+
 /// Сеть CloudTube — один клиент на всё приложение.
 ///
 /// Раньше у сервиса, YouTube-адаптера, комментариев и входа было по своему клиенту — у каждого
@@ -23,8 +26,18 @@ class _CtTimeoutClient extends http.BaseClient {
   final http.Client _inner;
 
   @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) =>
-      _inner.send(request).timeout(const Duration(seconds: 30));
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    // запросы к YouTube через обход — для защиты от мешающего обхода ([CtDpiGuard])
+    final watch = CtNoDpi.active && CtNoDpi.isTarget(request.url.host);
+    try {
+      final r = await _inner.send(request).timeout(const Duration(seconds: 30));
+      if (watch) CtDpiGuard.ok();
+      return r;
+    } catch (e) {
+      if (watch) CtDpiGuard.fail(e);
+      rethrow;
+    }
+  }
 
   @override
   void close() => _inner.close();

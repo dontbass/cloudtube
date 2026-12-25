@@ -56,7 +56,11 @@ class TvVideoItem extends StatelessWidget {
     if (ch.isEmpty) ch = await CtVideoChannel.of(e.videoId) ?? '';
     if (!context.mounted) return;
     await ctShowTvVideoMenu(context,
-        title: e.title ?? '', author: e.author ?? '', channelId: ch, onPlay: () => _play(context, e));
+        title: e.title ?? '',
+        author: e.author ?? '',
+        channelId: ch,
+        videoId: e.videoId,
+        onPlay: () => _play(context, e));
   }
 
   /// ОК — смотреть; долгое нажатие ОК или кнопка «Меню» — меню (канал, подписка).

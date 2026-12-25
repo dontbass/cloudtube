@@ -3,6 +3,7 @@ import 'package:cloudtube/cloudtube/chapters.dart';
 import '../../cloudtube/sponsor_toast.dart';
 import '../../cloudtube/up_next.dart';
 import '../../cloudtube/prefetch.dart';
+import '../../cloudtube/yt_sync.dart';
 import 'package:cloudtube/cloudtube/platform.dart';
 import 'package:cloudtube/cloudtube/desktop_player.dart';
 import 'dart:async';
@@ -239,6 +240,7 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
   }
 
   void hide() {
+    CtYtSync.onStop();
     var mediaEvent = MediaEvent(
         state: MediaState.playing,
         type: MediaEventType.miniDisplayChanged,
@@ -349,10 +351,16 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
     var newPosition = position ?? Duration.zero;
     int currentPosition = newPosition.inSeconds;
     await saveProgress(currentPosition);
+    // позиция — и в историю аккаунта YouTube (продолжение на других устройствах)
+    final playing = state.currentlyPlaying;
+    if (playing != null && playing.liveNow != true) {
+      CtYtSync.onPosition(playing.videoId, currentPosition, playing.lengthSeconds ?? 0);
+    }
     log.fine("video progress event");
 
     emit(state.copyWith(position: newPosition));
     if (isTv) _ctUpdateUpNext();
+    _ctWarmNext();
 
     // SponsorBlock: правила — в общем модуле (тот же, что у Windows-плеера)
     final skip = _ctSponsor.check(newPosition, duration);
@@ -830,6 +838,21 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
   /// Есть ли что запускать кнопкой «Следующее».
   bool get ctHasNext => _ctNextCandidate() != null;
 
+  /// Следующий ролик (очередь или «Далее») готовим заранее, за 40 с до конца текущего —
+  /// после него он запустится без ожидания. Телефон, планшет и ТВ.
+  void _ctWarmNext() {
+    final cur = state.currentlyPlaying;
+    final len = cur?.lengthSeconds ?? 0;
+    if (cur == null || len <= 0 || cur.liveNow == true) return;
+    final left = len - state.position.inSeconds;
+    if (left > 40 || left <= 0) return;
+    final next = _ctNextCandidate();
+    if (next != null && _ctWarmedNext != next.videoId) {
+      _ctWarmedNext = next.videoId;
+      unawaited(CtPrefetch.warm(next.videoId));
+    }
+  }
+
   void _ctUpdateUpNext() {
     final cur = state.currentlyPlaying;
     final len = cur?.lengthSeconds ?? 0;
@@ -839,14 +862,6 @@ class PlayerCubit extends Cubit<PlayerState> with WidgetsBindingObserver {
     }
     final left = len - state.position.inSeconds;
     if (left <= 40 && _ctRecsFor != cur.videoId) unawaited(_ctLoadRecs(cur.videoId));
-    // следующий ролик готовим заранее — после текущего он запустится без ожидания
-    if (left <= 40 && left > 0) {
-      final next = _ctNextCandidate();
-      if (next != null && _ctWarmedNext != next.videoId) {
-        _ctWarmedNext = next.videoId;
-        unawaited(CtPrefetch.warm(next.videoId));
-      }
-    }
     if (left > 10 || left < 0) {
       if (ctUpNext.value != null) ctUpNext.value = null;
       return;

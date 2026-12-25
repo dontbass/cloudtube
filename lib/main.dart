@@ -17,6 +17,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'cloudtube/voice.dart';
+import 'cloudtube/nodpi_guard.dart';
+import 'cloudtube/yt_sync.dart';
 import 'app/views/tv/screens/tv_home.dart' show ctOpenTvMenu;
 import 'cloudtube/sponsor_toast.dart';
 import 'cloudtube/yt_fast.dart';
@@ -55,6 +57,16 @@ import 'cloudtube/compact.dart';
 const brandColor = Color(0xFF4f0096);
 
 final scaffoldKey = GlobalKey<ScaffoldMessengerState>();
+
+/// Сообщение внизу экрана; если интерфейс ещё не готов (идёт запуск) — чуть позже.
+void _ctShowMessage(String text, [int tries = 0]) {
+  final m = scaffoldKey.currentState;
+  if (m != null) {
+    m.showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 8)));
+  } else if (tries < 30) {
+    Future.delayed(const Duration(seconds: 1), () => _ctShowMessage(text, tries + 1));
+  }
+}
 bool isTv = false;
 
 late MediaHandler mediaHandler;
@@ -126,6 +138,8 @@ Future<void> main(List<String> args) async {
 
   ctThemeVariant.value = CtPrefs.variant;
   ctCompactMode.value = ctCompactModeFromPrefs();
+  // защита обхода: сообщение, если он мешал и был выключен
+  CtDpiGuard.notify = _ctShowMessage;
   // голосовой поиск: есть ли на устройстве распознавание речи (не задерживает запуск)
   unawaited(CtVoice.init());
 
@@ -152,6 +166,9 @@ Future<void> main(List<String> args) async {
     try {
       await CtNoDpi.apply().timeout(const Duration(seconds: 2));
     } catch (_) {}
+    // обход включён — через несколько секунд проверить, не мешает ли он (вдруг включён там,
+    // где не нужен): если мешает, выключится сам, с сообщением
+    Future.delayed(const Duration(seconds: 4), CtDpiGuard.check);
   }
 
   late final bool hasServer;
@@ -161,6 +178,8 @@ Future<void> main(List<String> args) async {
     CtYtCookies.load();
     ctYtRefreshToken = ctDirectActive && (cur.authToken?.isNotEmpty ?? false) ? cur.authToken : null;
     hasServer = true;
+    // аккаунт YouTube: список «Смотреть позже» и позиции из истории — в фоне, после запуска
+    Future.delayed(const Duration(seconds: 8), CtYtSync.refresh);
   } catch (err) {
     hasServer = false;
   }

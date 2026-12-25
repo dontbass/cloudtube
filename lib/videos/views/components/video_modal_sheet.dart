@@ -9,6 +9,8 @@ import 'package:cloudtube/videos/views/components/download_modal_sheet.dart';
 
 import '../../../main.dart';
 import 'add_to_queue_button.dart';
+import '../../../cloudtube/yt_sync.dart';
+import '../../../cloudtube/watch_later_ui.dart';
 
 class VideoModalSheet extends StatelessWidget {
   final Video video;
@@ -101,6 +103,22 @@ class VideoModalSheet extends StatelessWidget {
                 Text(locals.playNext)
               ],
             ),
+            // «Смотреть позже» аккаунта YouTube
+            if (CtYtSync.enabled && video.liveNow != true)
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton.filledTonal(
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        ctToggleWatchLater(video.videoId);
+                      },
+                      icon: Icon(CtYtSync.inWatchLater(video.videoId)
+                          ? Icons.watch_later
+                          : Icons.watch_later_outlined)),
+                  Text(CtYtSync.inWatchLater(video.videoId) ? 'Убрать из «Позже»' : 'Смотреть позже')
+                ],
+              ),
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [

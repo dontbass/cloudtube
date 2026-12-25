@@ -7,6 +7,7 @@ import '../router.dart';
 import '../subscription_management/states/subscribe_button.dart';
 import '../subscription_management/view/components/subscribe_button.dart';
 import '../utils/views/tv/components/tv_button.dart';
+import 'yt_sync.dart';
 
 /// ТВ: переход на канал, подписка и ряд подписанных каналов — общие кусочки
 /// для плиток, плеера и экрана «Подписки».
@@ -98,7 +99,11 @@ class CtTvChip extends StatelessWidget {
 
 /// Меню ролика на ТВ (долгое нажатие ОК или кнопка «Меню»): смотреть, канал, подписка.
 Future<void> ctShowTvVideoMenu(BuildContext context,
-    {required String title, required String author, required String channelId, required VoidCallback onPlay}) {
+    {required String title,
+    required String author,
+    required String channelId,
+    required VoidCallback onPlay,
+    String videoId = ''}) {
   return showDialog<void>(
     context: context,
     builder: (ctx) {
@@ -120,6 +125,11 @@ Future<void> ctShowTvVideoMenu(BuildContext context,
                     Navigator.of(ctx).pop();
                     onPlay();
                   }),
+              // «Смотреть позже» аккаунта YouTube: добавить или убрать
+              if (videoId.isNotEmpty && CtYtSync.enabled) ...[
+                const SizedBox(height: 10),
+                CtTvWatchLaterChip(videoId: videoId),
+              ],
               if (channelId.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 CtTvChip(
@@ -138,4 +148,52 @@ Future<void> ctShowTvVideoMenu(BuildContext context,
       );
     },
   );
+}
+
+
+/// Кнопка «Смотреть позже» / «Убрать из „Смотреть позже“» (ТВ).
+class CtTvWatchLaterChip extends StatefulWidget {
+  final String videoId;
+
+  const CtTvWatchLaterChip({super.key, required this.videoId});
+
+  @override
+  State<CtTvWatchLaterChip> createState() => _CtTvWatchLaterChipState();
+}
+
+class _CtTvWatchLaterChipState extends State<CtTvWatchLaterChip> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _toggle() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final add = !CtYtSync.inWatchLater(widget.videoId);
+    final ok = await CtYtSync.setWatchLater(widget.videoId, add);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (!ok) _error = 'Не получилось — попробуйте ещё раз';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Set<String>>(
+      valueListenable: CtYtSync.watchLater,
+      builder: (context, ids, _) {
+        final inList = ids.contains(widget.videoId);
+        return CtTvChip(
+          icon: Icon(inList ? Icons.watch_later : Icons.watch_later_outlined, size: 26),
+          label: _busy
+              ? 'Сохраняю…'
+              : _error ?? (inList ? 'Убрать из «Смотреть позже»' : 'Смотреть позже'),
+          onPressed: (_) => _toggle(),
+        );
+      },
+    );
+  }
 }

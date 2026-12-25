@@ -17,6 +17,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'avatars.dart';
+import 'direct.dart' show ctDirectActive, ctDirectDescription;
 import 'watch_later_ui.dart';
 import 'yt_sync.dart';
 import 'comments.dart';
@@ -40,15 +41,47 @@ class _CtWatchBodyState extends State<CtWatchBody> {
   bool _desc = false;
   CtCommentsPage? _comments;
 
+  /// Описание, догруженное отдельно (если не пришло вместе с видео — режим «напрямую»).
+  String? _descExtra;
+  bool _descLoading = false;
+
   @override
   void initState() {
     super.initState();
     CtComments.load(widget.video.videoId).then((p) {
       if (mounted) setState(() => _comments = p);
     }).catchError((_) {});
+    _loadDescription();
+  }
+
+  @override
+  void didUpdateWidget(CtWatchBody old) {
+    super.didUpdateWidget(old);
+    if (old.video.videoId != widget.video.videoId) {
+      _descExtra = null;
+      _descLoading = false;
+      _loadDescription();
+    }
   }
 
   Video get v => widget.video;
+
+  /// Описание ролика: пришедшее с видео или догруженное.
+  String get _description => (v.description ?? '').trim().isNotEmpty ? v.description! : (_descExtra ?? '');
+
+  /// Описания нет в данных видео — догружаем (из него же берутся главы).
+  Future<void> _loadDescription() async {
+    if ((v.description ?? '').trim().isNotEmpty || !ctDirectActive) return;
+    final id = v.videoId;
+    // без setState: вызывается из initState/didUpdateWidget, перерисовка и так будет
+    _descLoading = true;
+    final d = await ctDirectDescription(id);
+    if (!mounted || id != v.videoId) return;
+    setState(() {
+      _descLoading = false;
+      _descExtra = d;
+    });
+  }
 
   void _openChannel() {
     final id = v.authorId;
@@ -252,10 +285,14 @@ class _CtWatchBodyState extends State<CtWatchBody> {
             margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(color: colors.surfaceContainer, borderRadius: BorderRadius.circular(12)),
-            child: TextLinkified(text: v.description ?? '', video: v, player: player),
+            child: _description.isNotEmpty
+                // ссылки в описании нажимаются: ролики YouTube — здесь же, остальное — в браузере
+                ? TextLinkified(text: _description, video: v, player: player)
+                : Text(_descLoading ? 'Загружаю описание…' : 'У этого ролика нет описания',
+                    style: TextStyle(color: colors.onSurfaceVariant)),
           ),
         // главы из описания: ленточка «время — название», нажатие — к этому месту ролика
-        if (ctParseChapters((v.description ?? '').isNotEmpty ? v.description : v.descriptionHtml,
+        if (ctParseChapters(_description.isNotEmpty ? _description : v.descriptionHtml,
                 length: Duration(seconds: v.lengthSeconds ?? 0))
             case final chapters when chapters.isNotEmpty)
           Padding(

@@ -28,3 +28,7 @@ jobs:
         env:
           CT_CIADPI: /tmp/ciadpi
         run: flutter test --reporter expanded
+      # ВРЕМЕННО (ветка проверки): живая проверка описания
+      - name: Живая проверка описания
+        if: always()
+        run: flutter test tool/live/description_live_check.dart --reporter expanded

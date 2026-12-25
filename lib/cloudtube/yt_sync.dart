@@ -169,7 +169,9 @@ abstract final class CtYtSync {
       final j = await innertube(t, 'player', {'videoId': s.id});
       final tracking = j['playbackTracking'];
       String? url(String key) {
-        final u = tracking is Map ? (tracking[key] as Map?)?['baseUrl'] : null;
+        if (tracking is! Map) return null;
+        final entry = tracking[key];
+        final u = entry is Map ? entry['baseUrl'] : null;
         return u is String && u.startsWith('http') ? u : null;
       }
 

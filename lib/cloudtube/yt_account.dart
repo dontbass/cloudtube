@@ -160,6 +160,27 @@ class CtYtAccount {
     return j;
   }
 
+  /// Запрос клиентом ТВ, вход в аккаунт — по желанию (как у SmartTube: со входом, если он есть,
+  /// иначе без него, с visitorData).
+  static Future<Map<String, dynamic>> innertubeTv(String endpoint, Map<String, dynamic> body,
+      {String? refresh, String? visitor}) async {
+    final token = refresh == null || refresh.isEmpty ? null : await accessToken(refresh);
+    final ctx = _ctx();
+    if (visitor != null && visitor.isNotEmpty) ((ctx['context'] as Map)['client'] as Map)['visitorData'] = visitor;
+    final j = await _post('https://www.youtube.com/youtubei/v1/$endpoint?prettyPrint=false', {...ctx, ...body},
+        headers: {
+          if (token != null) 'Authorization': 'Bearer $token',
+          'X-Youtube-Client-Name': '7',
+          'X-Youtube-Client-Version': tvClientVersion,
+          if (visitor != null && visitor.isNotEmpty) 'X-Goog-Visitor-Id': visitor,
+          'Referer': 'https://www.youtube.com/tv',
+          'Origin': 'https://www.youtube.com',
+        });
+    final st = j['_status'] as int;
+    if (st >= 400) throw 'YouTube $endpoint: ${(j['error'] as Map?)?['message'] ?? st}';
+    return j;
+  }
+
   /// Лента (browseId: default — рекомендации, FEsubscriptions, FEhistory) или её продолжение.
   static Future<CtTvPage> browse(String refresh, {String? browseId, String? continuation}) async {
     final j = await innertube(refresh, 'browse', continuation != null ? {'continuation': continuation} : {'browseId': browseId});

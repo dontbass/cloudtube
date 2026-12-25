@@ -61,15 +61,38 @@ final _ctDescCache = <String, String>{};
 
 /// Описание ролика, если оно не пришло вместе с видео: быстрый запуск берёт ответы клиентов
 /// YouTube, часть из которых (в том числе клиент ТВ со входом) приходит без описания.
-/// Берём со страницы видео, при неудаче — у клиента ТВ со входом. Пустая строка — описания
-/// у ролика нет или его не удалось получить.
+/// Как SmartTube — из ответа «next» клиента ТВ; запасные пути: «next» клиента WEB, страница видео,
+/// плеер клиента ТВ со входом. Пустая строка — описания у ролика нет или его не удалось получить.
 Future<String> ctDirectDescription(String id) async {
   final hit = _ctDescCache[id];
   if (hit != null) return hit;
   var d = '';
+  // 1) как SmartTube: «next» клиентом ТВ — со входом, если он есть, и с visitorData
   try {
-    d = (await _CtDirect.instance._yt.videos.get(id).timeout(const Duration(seconds: 8))).description;
-  } catch (_) {}
+    final visitor = await CtYtFast.visitorData().timeout(const Duration(seconds: 4), onTimeout: () => null);
+    d = ctDescriptionFromNext(await CtYtAccount.innertubeTv('next', {'videoId': id},
+            refresh: ctYtRefreshToken, visitor: visitor)
+        .timeout(const Duration(seconds: 8)));
+  } catch (e) {
+    CtTrace.mark('описание: next ТВ не получен: ${'$e'.split('\n').first}');
+  }
+  // 2) «next» клиентом WEB
+  if (d.trim().isEmpty) {
+    try {
+      d = ctDescriptionFromNext(await CtYtFast.next(id).timeout(const Duration(seconds: 8)));
+    } catch (e) {
+      CtTrace.mark('описание: next WEB не получен: ${'$e'.split('\n').first}');
+    }
+  }
+  // 3) страница видео
+  if (d.trim().isEmpty) {
+    try {
+      d = (await _CtDirect.instance._yt.videos.get(id).timeout(const Duration(seconds: 8))).description;
+    } catch (e) {
+      CtTrace.mark('описание: страница видео не получена: ${'$e'.split('\n').first}');
+    }
+  }
+  // 4) плеер клиента ТВ со входом (обычно без описания, но вдруг)
   if (d.trim().isEmpty) {
     try {
       d = '${(await _CtDirect.instance._briefSignedIn(id))?['description'] ?? ''}';

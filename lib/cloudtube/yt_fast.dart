@@ -656,3 +656,103 @@ class CtYtFast {
     return null;
   }
 }
+
+/// Описание ролика из ответа «next» — так же, как SmartTube (MediaItemMetadataImpl.videoDescription):
+///  1. панель описания: engagementPanels → panelIdentifier «video-description-ep-identifier» →
+///     structuredDescriptionContentRenderer.items → expandableVideoDescriptionBodyRenderer.descriptionBodyText;
+///  2. videoMetadataRenderer.description (ответ клиента ТВ);
+///  3. запасное для ответа клиента WEB: attributedDescription под роликом.
+/// Текст — куски runs подряд, иначе simpleText или content. Ссылки, которые YouTube обрезал для
+/// показа («https://t.me/strekal_s...»), заменяются полными адресами — иначе они не работают.
+/// Пустая строка — описания нет.
+String ctDescriptionFromNext(Map<String, dynamic> next) {
+  // 1. панель описания
+  final panels = next['engagementPanels'];
+  if (panels is List) {
+    for (final p in panels) {
+      final r = p is Map ? p['engagementPanelSectionListRenderer'] : null;
+      if (r is! Map || r['panelIdentifier'] != 'video-description-ep-identifier') continue;
+      final items = ((r['content'] as Map?)?['structuredDescriptionContentRenderer'] as Map?)?['items'];
+      if (items is! List) continue;
+      for (final it in items) {
+        final body = it is Map ? it['expandableVideoDescriptionBodyRenderer'] : null;
+        if (body is! Map) continue;
+        final t = _ctTextItem(body['descriptionBodyText']) ?? _ctTextItem(body['attributedDescriptionBodyText']);
+        if (t != null && t.trim().isNotEmpty) return t;
+      }
+    }
+  }
+  // 2. метаданные ролика (клиент ТВ)
+  final meta = CtYtFast.findKey(next, 'videoMetadataRenderer');
+  if (meta is Map) {
+    final t = _ctTextItem(meta['description']);
+    if (t != null && t.trim().isNotEmpty) return t;
+  }
+  // 3. блок под роликом (клиент WEB)
+  final t = _ctTextItem(CtYtFast.findKey(next, 'attributedDescription'));
+  return t != null && t.trim().isNotEmpty ? t : '';
+}
+
+/// Текст YouTube (TextItem): runs подряд, иначе simpleText, иначе content (с commandRuns).
+String? _ctTextItem(Object? item) {
+  if (item is! Map) return null;
+  final runs = item['runs'];
+  if (runs is List) {
+    final b = StringBuffer();
+    for (final r in runs) {
+      if (r is! Map) continue;
+      final text = '${r['text'] ?? ''}';
+      final url = _ctLooksLikeLink(text) ? _ctRunUrl(r['navigationEndpoint']) : null;
+      b.write(url ?? text);
+    }
+    return b.toString();
+  }
+  if (item['simpleText'] is String) return item['simpleText'] as String;
+  if (item['content'] is String) return _ctWithFullLinks(item['content'] as String, item['commandRuns']);
+  return null;
+}
+
+String _ctWithFullLinks(String content, Object? runs) {
+  if (runs is! List) return content;
+  // с конца, чтобы замены не сдвигали позиции следующих
+  final items = runs.whereType<Map>().toList()
+    ..sort((a, b) => ((b['startIndex'] as num?) ?? 0).compareTo((a['startIndex'] as num?) ?? 0));
+  var s = content;
+  for (final r in items) {
+    final start = (r['startIndex'] as num?)?.toInt();
+    final len = (r['length'] as num?)?.toInt();
+    if (start == null || len == null || start < 0 || len <= 0 || start + len > s.length) continue;
+    final text = s.substring(start, start + len);
+    if (!_ctLooksLikeLink(text)) continue; // хэштеги, время, @каналы — как есть
+    final url = _ctRunUrl((r['onTap'] as Map?)?['innertubeCommand']);
+    if (url == null) continue;
+    s = s.replaceRange(start, start + len, url);
+  }
+  return s;
+}
+
+/// Текст похож на (обрезанную) ссылку.
+bool _ctLooksLikeLink(String t) {
+  final s = t.trim();
+  return s.startsWith('http://') || s.startsWith('https://') || s.startsWith('www.') || s.endsWith('...') || s.endsWith('…');
+}
+
+/// Настоящий адрес ссылки из команды YouTube.
+String? _ctRunUrl(Object? command) {
+  if (command is! Map) return null;
+  final ue = command['urlEndpoint'];
+  if (ue is Map && ue['url'] is String) {
+    var url = ue['url'] as String;
+    if (url.startsWith('/')) url = 'https://www.youtube.com$url';
+    final u = Uri.tryParse(url);
+    // переход через youtube.com/redirect — настоящий адрес в параметре q
+    if (u != null && u.host.endsWith('youtube.com') && u.path == '/redirect') {
+      final q = u.queryParameters['q'];
+      if (q != null && q.isNotEmpty) return q;
+    }
+    return url;
+  }
+  final we = command['watchEndpoint'];
+  if (we is Map && we['videoId'] is String) return 'https://www.youtube.com/watch?v=${we['videoId']}';
+  return null;
+}

@@ -266,6 +266,8 @@ class CtTvPage {
         duration = t.split(':').fold(0, (a, b) => a * 60 + int.parse(b));
       }
     }
+    // сколько процентов досмотрено (полоска на превью в истории и лентах аккаунта)
+    final watched = _find(tile, 'percentDurationWatched');
     final ch = _findWhere(tile, (k, v) => k == 'browseId' && v is String && v.startsWith('UC'));
     final views = RegExp(r'([\d\s ,.]+)\s*(тыс|млн|млрд|K|M|B)?\.?\s*(просм|view)', caseSensitive: false).firstMatch(info);
     final publishedText =
@@ -282,6 +284,7 @@ class CtTvPage {
       'published': ctApproxPublished(publishedText),
       'publishedText': publishedText,
       'liveNow': type.contains('LIVE'),
+      if (watched is num) 'ctWatched': watched.round().clamp(0, 100),
       'videoThumbnails': [
         {'quality': 'high', 'url': 'https://i.ytimg.com/vi/$id/hqdefault.jpg', 'width': 480, 'height': 360},
         {'quality': 'medium', 'url': 'https://i.ytimg.com/vi/$id/mqdefault.jpg', 'width': 320, 'height': 180},

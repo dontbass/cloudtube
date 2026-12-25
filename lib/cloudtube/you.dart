@@ -19,6 +19,11 @@ import 'platform.dart';
 import '../main.dart' show isTv;
 import 'theme.dart';
 import 'ui_card.dart';
+import 'home_feed.dart' show CtPagedList;
+import 'yt_sync.dart';
+import '../utils/models/paginated_list.dart';
+import '../videos/models/video.dart';
+import '../videos/views/components/video_list.dart';
 
 /// Вкладка «Профиль»: аккаунт (вход/выход), история, плейлисты, загрузки, подписки, настройки.
 class CtYouPage extends StatelessWidget {
@@ -161,6 +166,25 @@ class CtYouPage extends StatelessWidget {
     );
 
     final mine = <Widget>[
+      // аккаунт YouTube: общее для всех устройств и официального приложения
+      if (CtYtSync.enabled) ...[
+        CtCard(
+            icon: Icons.play_circle_outline,
+            title: 'Продолжить просмотр',
+            subtitle: 'Недосмотренное — на любом устройстве',
+            onTap: () => _open(
+                context,
+                'Продолжить просмотр',
+                VideoList<Video>(
+                    paginatedVideoList:
+                        SingleEndpointList<Video>(() => CtYtSync.continueWatching(force: true))))),
+        CtCard(
+            icon: Icons.watch_later_outlined,
+            title: 'Смотреть позже',
+            subtitle: 'Ваш список в YouTube',
+            onTap: () => _open(context, 'Смотреть позже',
+                VideoList<Video>(paginatedVideoList: CtPagedList<Video>(CtYtSync.watchLaterPage)))),
+      ],
       if (loggedIn) ...[
         CtCard(
             icon: Icons.history,

@@ -12,6 +12,7 @@ import 'package:cloudtube/app/states/tv_home.dart';
 import 'package:cloudtube/globals.dart';
 import 'package:cloudtube/settings/states/settings.dart';
 import 'package:cloudtube/utils/models/paginated_list.dart';
+import 'package:cloudtube/videos/models/video.dart';
 import 'package:cloudtube/utils/views/tv/components/tv_button.dart';
 import 'package:cloudtube/utils/views/tv/components/tv_overscan.dart';
 import 'package:cloudtube/videos/views/components/subscriptions.dart';
@@ -26,6 +27,7 @@ import '../../../../cloudtube/tv_nav.dart';
 import 'package:cloudtube/utils/views/tv/components/tv_horizontal_item_list.dart';
 import '../../../../cloudtube/home_feed.dart';
 import '../../../../cloudtube/voice.dart';
+import '../../../../cloudtube/yt_sync.dart';
 import '../../../../cloudtube/yt_login.dart';
 import '../../../../videos/views/components/popular.dart';
 import '../../../states/app.dart';
@@ -249,6 +251,8 @@ class _CtTvRows extends StatelessWidget {
                             children: [
                               // поиск с микрофоном вверху главной, как у YouTube
                               const _CtTvSearchBar(),
+                              // недосмотренное из истории аккаунта YouTube (вход в YouTube)
+                              if (CtYtSync.enabled) const _CtTvContinueRow(),
                               ...allowedPages
                                 .where((e) =>
                                     e == HomeDataSource.subscription ||
@@ -501,6 +505,14 @@ class _CtTvMenu extends StatelessWidget {
                       for (final e in ordered)
                         item(e.getIcon(), e.getLabel(locals), (context) => onPage(context, e),
                             current: e == HomeDataSource.popular),
+                      // список «Смотреть позже» аккаунта YouTube
+                      if (CtYtSync.enabled)
+                        item(
+                            Icons.watch_later_outlined,
+                            'Смотреть позже',
+                            (context) => AutoRouter.of(context).push(TvGridRoute(
+                                paginatedVideoList: CtPagedList<Video>(CtYtSync.watchLaterPage),
+                                title: 'Смотреть позже'))),
                       // закреплённые каналы и плейлисты (кнопка «Закрепить в меню» на их экранах)
                       ValueListenableBuilder<List<CtTvPin>>(
                         valueListenable: CtTvPins.list,
@@ -639,6 +651,52 @@ class _CtTvSearchBar extends StatelessWidget {
           ),
         ]),
       ),
+    );
+  }
+}
+
+
+/// Ряд «Продолжить просмотр» на главной ТВ: недосмотренное из истории аккаунта YouTube —
+/// в том числе начатое на телефоне или в официальном приложении. Пустой — не показывается.
+class _CtTvContinueRow extends StatefulWidget {
+  const _CtTvContinueRow();
+
+  @override
+  State<_CtTvContinueRow> createState() => _CtTvContinueRowState();
+}
+
+class _CtTvContinueRowState extends State<_CtTvContinueRow> {
+  late final Future<List<Video>> _videos =
+      CtYtSync.continueWatching().catchError((Object _) => const <Video>[]);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return FutureBuilder<List<Video>>(
+      future: _videos,
+      builder: (context, snap) {
+        final list = snap.data ?? const <Video>[];
+        if (list.isEmpty) return const SizedBox.shrink();
+        return CtTvRow(
+          toTop: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 10.0, bottom: 6, left: 4),
+                child: Text('Продолжить просмотр',
+                    style: textTheme.titleMedium!.copyWith(color: colors.onSurfaceVariant)),
+              ),
+              TvHorizontalVideoList(
+                paginatedVideoList: SingleEndpointList<Video>(() async => list),
+                autoFocusedIndex: -1,
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

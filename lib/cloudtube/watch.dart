@@ -17,6 +17,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'avatars.dart';
+import 'watch_later_ui.dart';
+import 'yt_sync.dart';
 import 'comments.dart';
 
 /// Страница просмотра как в YouTube: под плеером одна лента —
@@ -222,6 +224,21 @@ class _CtWatchBodyState extends State<CtWatchBody> {
                 }),
               chip(const Row(children: [Icon(Icons.shortcut, size: 18), SizedBox(width: 6), Text('Поделиться')]),
                   () => SharePlus.instance.share(ShareParams(text: 'https://youtu.be/${v.videoId}'))),
+              // «Смотреть позже» аккаунта YouTube
+              if (CtYtSync.enabled && v.liveNow != true)
+                ValueListenableBuilder<Set<String>>(
+                  valueListenable: CtYtSync.watchLater,
+                  builder: (context, ids, _) {
+                    final inList = ids.contains(v.videoId);
+                    return chip(
+                        Row(children: [
+                          Icon(inList ? Icons.watch_later : Icons.watch_later_outlined, size: 18),
+                          const SizedBox(width: 6),
+                          Text(inList ? 'В «Позже»' : 'Смотреть позже'),
+                        ]),
+                        () => ctToggleWatchLater(v.videoId));
+                  },
+                ),
               chip(const Row(children: [Icon(Icons.bookmark_border, size: 18), SizedBox(width: 6), Text('Сохранить')]),
                   _save),
               chip(const Row(children: [Icon(Icons.playlist_play, size: 18), SizedBox(width: 6), Text('Очередь')]),

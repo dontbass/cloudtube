@@ -11,6 +11,7 @@ import 'yt_account.dart';
 import 'yt_comments.dart';
 import 'trace.dart';
 import 'yt_fast.dart';
+import 'nodpi_guard.dart';
 
 final _log = Logger('CtDirect');
 
@@ -76,6 +77,7 @@ class CtHttpClient extends http.BaseClient {
       body = await _CtDirect.instance.handle(request.method, request.url,
           refresh: ctYtRefreshToken ?? (auth != null && auth.startsWith('Bearer ') ? auth.substring(7) : null));
       if (body == null) code = 404;
+      CtDpiGuard.ok();
     } on CtYtAuthError catch (e) {
       code = 401;
       body = {'error': e.message};
@@ -84,6 +86,8 @@ class CtHttpClient extends http.BaseClient {
       body = {'error': e.message};
     } catch (e, s) {
       _log.warning('direct ${request.url.path}: $e', e, s);
+      // сетевая ошибка при включённом обходе — возможно, мешает он ([CtDpiGuard])
+      CtDpiGuard.fail(e);
       code = 500;
       body = {'error': '$e'};
     }

@@ -27,6 +27,7 @@ import 'audio_tracks.dart';
 import 'hls_local.dart';
 import 'watch.dart';
 import '../videos/views/components/compact_video.dart';
+import 'yt_sync.dart';
 
 final _log = Logger('CtDesktopPlayer');
 
@@ -371,6 +372,7 @@ class _CtDesktopPlayerState extends State<CtDesktopPlayer> {
     final len = v?.lengthSeconds ?? 0;
     if (v == null || len <= 0 || v.liveNow == true || pos <= Duration.zero) return;
     _savedAt = DateTime.now();
+    CtYtSync.onPosition(v.videoId, pos.inSeconds, len);
     var progress = pos.inSeconds / len;
     if (progress >= 0.9) progress = 1; // 90 % и больше — просмотрено
     db.saveProgress(db_progress.Progress.named(progress: progress, videoId: v.videoId));

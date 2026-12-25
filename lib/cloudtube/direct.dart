@@ -57,6 +57,28 @@ bool ctDirectActive = false;
 /// Забыть один ролик (при восстановлении после сбоя — свежие ссылки на потоки).
 void ctDirectForget(String id) => _CtDirect.instance._videoCache.remove(id);
 
+final _ctDescCache = <String, String>{};
+
+/// Описание ролика, если оно не пришло вместе с видео: быстрый запуск берёт ответы клиентов
+/// YouTube, часть из которых (в том числе клиент ТВ со входом) приходит без описания.
+/// Берём со страницы видео, при неудаче — у клиента ТВ со входом. Пустая строка — описания
+/// у ролика нет или его не удалось получить.
+Future<String> ctDirectDescription(String id) async {
+  final hit = _ctDescCache[id];
+  if (hit != null) return hit;
+  var d = '';
+  try {
+    d = (await _CtDirect.instance._yt.videos.get(id).timeout(const Duration(seconds: 8))).description;
+  } catch (_) {}
+  if (d.trim().isEmpty) {
+    try {
+      d = '${(await _CtDirect.instance._briefSignedIn(id))?['description'] ?? ''}';
+    } catch (_) {}
+  }
+  if (d.trim().isNotEmpty) _ctDescCache[id] = d;
+  return d;
+}
+
 bool ctIsDirectUrl(String? url) => url != null && Uri.tryParse(url)?.host == _host;
 
 /// HTTP-клиент приложения. Запросы к обычным серверам уходят как есть, а запросы к youtube.direct

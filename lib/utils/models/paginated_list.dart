@@ -1,4 +1,6 @@
 import 'package:cloudtube/cloudtube/direct.dart' show ctDirectActive;
+import 'package:cloudtube/cloudtube/yt_account.dart' show ctYtRefreshToken;
+import 'package:logging/logging.dart';
 import 'package:cloudtube/channels/models/channel_videos.dart';
 import 'package:cloudtube/search/models/search_results.dart';
 import 'package:cloudtube/search/models/search_sort_by.dart';
@@ -9,6 +11,8 @@ import 'package:cloudtube/videos/models/user_feed.dart';
 import 'package:cloudtube/videos/models/video.dart';
 
 import '../../globals.dart';
+
+final _subsLog = Logger('SubscriptionFeed');
 
 const _done = "NO_MORE_VIDEOS";
 
@@ -145,20 +149,29 @@ class SubscriptionVideoList extends PaginatedVideoList {
 
     List<Video> videos = [];
 
+    // ошибка одного источника (лента аккаунта или отдельный канал) не должна оставлять
+    // пустыми все подписки: показываем то, что получилось; ошибку — только если не вышло ничего
+    Object? firstError;
     if (!isLoggedIn) {
       hasMoreOnline = false; // без аккаунта — только подписки на устройстве
     } else if (page != _fetchedPage) {
-      UserFeed feed =
-          await service.getUserFeed(page: page, maxResults: maxResults);
-      videos.addAll(feed.notifications ?? []);
-      videos.addAll(feed.videos ?? []);
-      _fetchedPage = page;
-      // аккаунт YouTube (без сервера) отдаёт страницы своего размера — конец по пустой странице
-      hasMoreOnline = ctDirectActive ? videos.isNotEmpty : videos.length >= maxResults;
+      try {
+        UserFeed feed =
+            await service.getUserFeed(page: page, maxResults: maxResults);
+        videos.addAll(feed.notifications ?? []);
+        videos.addAll(feed.videos ?? []);
+        _fetchedPage = page;
+        // аккаунт YouTube отдаёт страницы своего размера — конец по пустой странице
+        hasMoreOnline = (ctDirectActive || ctYtRefreshToken != null) ? videos.isNotEmpty : videos.length >= maxResults;
+      } catch (e, st) {
+        _subsLog.warning('лента подписок аккаунта не получена', e, st);
+        firstError = e;
+        hasMoreOnline = false;
+      }
     }
 
     final offlineSubs = await db.getOfflineSubscriptions();
-    List<Future<VideosWithContinuation>> futures = [];
+    List<Future<VideosWithContinuation?>> futures = [];
     final futureIds = <String>[];
 
     for (final offlineSub in offlineSubs) {
@@ -168,22 +181,32 @@ class SubscriptionVideoList extends PaginatedVideoList {
       if (!hasContinuation ||
           (hasContinuation && continuations[offlineSub.channelId] != _done)) {
         futureIds.add(offlineSub.channelId);
-        futures.add(service.getChannelVideos(offlineSub.channelId,
-            hasContinuation ? continuations[offlineSub.channelId] : null));
+        futures.add(service
+            .getChannelVideos(offlineSub.channelId,
+                hasContinuation ? continuations[offlineSub.channelId] : null)
+            .then<VideosWithContinuation?>((v) => v)
+            .catchError((Object e) {
+          _subsLog.info('канал ${offlineSub.channelId}: видео не получены: $e');
+          firstError ??= e;
+          return null;
+        }));
       }
     }
 
     if (futures.isNotEmpty) {
-      List<VideosWithContinuation> offlineSubVideos =
+      List<VideosWithContinuation?> offlineSubVideos =
           await Future.wait(futures);
       // продолжение — по id канала (раньше ключом был authorUrl «/channel/…», он не совпадал
       // с id, и «ещё» каждый раз заново грузило первые страницы всех каналов)
       for (var i = 0; i < offlineSubVideos.length; i++) {
         final v = offlineSubVideos[i];
+        if (v == null) continue; // не получилось — попробуем при следующей загрузке
         videos.addAll(v.videos);
         continuations[futureIds[i]] = v.videos.isEmpty ? _done : (v.continuation ?? _done);
       }
     }
+
+    if (videos.isEmpty && firstError != null) throw firstError!;
 
     videos = videos.unique(
       (element) => element.videoId,

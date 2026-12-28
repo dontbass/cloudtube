@@ -123,6 +123,20 @@ void main() {
     expect(p.videos, hasLength(1));
   });
 
+  test('плейлисты аккаунта напрямую', () async {
+    Object? err;
+    List<Map<String, dynamic>> pls = [];
+    try {
+      pls = await CtYtAccount.playlists('refresh1');
+    } catch (e) {
+      err = e;
+    }
+    // ignore: avoid_print
+    print('DEBUG err=$err pls=$pls calls=${calls.map((c) => '${c.$1}:${c.$2['browseId']}').toList()}');
+    expect(err, isNull);
+    expect(pls.map((e) => e['playlistId']), ['PLabc', 'LL']);
+  });
+
   group('свой сервер + вход в YouTube', () {
     setUp(() {
       ctDirectActive = false;

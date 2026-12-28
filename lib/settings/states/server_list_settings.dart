@@ -3,6 +3,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:logging/logging.dart';
 
 import '../../app/states/app.dart';
+import '../../cloudtube/direct.dart' show ctIsDirectUrl;
 import '../../globals.dart';
 import '../models/db/server.dart';
 
@@ -28,7 +29,8 @@ class ServerListSettingsCubit extends Cubit<ServerListSettingsState> {
   }
 
   refreshServers() async {
-    var dbServers = await db.getServers();
+    // запись «YouTube напрямую» хранит вход в аккаунт YouTube — это не сервер, в списке её не показываем
+    var dbServers = (await db.getServers()).where((s) => !ctIsDirectUrl(s.url)).toList();
     var servers = state.publicServers
         .where((s) =>
             dbServers.indexWhere((element) => element.url == s.url) == -1)

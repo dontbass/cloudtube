@@ -21,13 +21,12 @@ import 'package:cloudtube/videos/views/components/trending.dart';
 import '../../../../home/models/db/home_layout.dart';
 import '../../../../router.dart';
 import '../../../../utils/views/components/app_icon.dart';
-import '../../../../cloudtube/tv_link.dart';
-import '../../../../cloudtube/direct.dart';
 import '../../../../cloudtube/tv_nav.dart';
 import 'package:cloudtube/utils/views/tv/components/tv_horizontal_item_list.dart';
 import '../../../../cloudtube/home_feed.dart';
 import '../../../../cloudtube/voice.dart';
 import '../../../../cloudtube/yt_sync.dart';
+import '../../../../cloudtube/yt_auth.dart';
 import '../../../../cloudtube/yt_login.dart';
 import '../../../../videos/views/components/popular.dart';
 import '../../../states/app.dart';
@@ -491,11 +490,11 @@ class _CtTvMenu extends StatelessWidget {
               skipTraversal: true,
               onKeyEvent: _keys,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                // вход в YouTube — как в SmartTube, в обоих режимах (со своим сервером личное — из аккаунта)
                 item(
-                  Icons.account_circle_outlined,
-                  ctDirectActive ? 'Вход в YouTube' : 'Вход с телефона',
-                  (context) => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => ctDirectActive ? const CtYtLoginScreen() : const CtTvLinkScreen())),
+                  CtYtAuth.signedIn ? Icons.account_circle : Icons.account_circle_outlined,
+                  CtYtAuth.signedIn ? 'Аккаунт YouTube' : 'Вход в YouTube',
+                  (context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CtYtLoginScreen())),
                 ),
                 const SizedBox(height: 16),
                 // разделов и закреплённых каналов может быть много — середина прокручивается

@@ -10,9 +10,16 @@ import 'package:flutter/material.dart';
 
 import 'server_caps.dart';
 import 'theme.dart';
+import 'yt_account.dart' show ctYtRefreshToken;
 import 'yt_sync.dart';
 import '../main.dart' show isTv;
-import '../home/views/components/home.dart' show smallVideoViewHeight;
+import 'package:auto_route/auto_route.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../player/states/player.dart';
+import '../router.dart';
+import '../videos/views/components/compact_video.dart';
+import 'platform.dart' show ctDesktop;
 
 /// Вкладки как в приложении YouTube: Главная · Shorts · Музыка · Сейчас в эфире …
 /// «Главная» — наша лента /api/v1/popular, остальное — разделы сервиса ленты (поиск q=ct:<раздел>).
@@ -53,6 +60,28 @@ PaginatedList<Video> ctSectionList(String id, {bool fill = true, Duration delay 
           CtPerf.firstVideos();
         }
       }
+    }, fill: fill);
+  }
+  if (id.isEmpty && !ctDirectActive && (ctYtRefreshToken?.isNotEmpty ?? false)) {
+    // свой сервер + вход в аккаунт YouTube: «Главная» — рекомендации аккаунта, как на ТВ;
+    // не получилось — обычная лента сервера
+    return CtPagedList<Video>((page) async {
+      try {
+        final r = await ctYtAccountHome(page);
+        if (r.isNotEmpty || page > 1) return r.map(Video.fromJson).toList();
+      } catch (_) {
+        if (page > 1) return <Video>[];
+      } finally {
+        if (page == 1 && !ctHomeReady.isCompleted) {
+          ctHomeReady.complete();
+          CtPerf.firstVideos();
+        }
+      }
+      try {
+        final l = await service.getPopular();
+        if (l.isNotEmpty) return l;
+      } catch (_) {}
+      return service.getTrending();
     }, fill: fill);
   }
   if (id.isEmpty) {
@@ -224,6 +253,14 @@ class _CtContinueStripState extends State<_CtContinueStrip> {
   late final Future<List<Video>> _videos =
       CtYtSync.continueWatching().catchError((Object _) => const <Video>[]);
 
+  void _open(BuildContext context, Video v) {
+    if (isTv || ctDesktop) {
+      AutoRouter.of(context).push(VideoRoute(videoId: v.videoId));
+    } else {
+      context.read<PlayerCubit>().playVideo([v]);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -248,15 +285,24 @@ class _CtContinueStripState extends State<_CtContinueStrip> {
               ),
             ]),
           ),
+          // компактно: маленькая картинка и название рядом — полоса вдвое ниже прежней,
+          // а названия видны лучше (раньше большие превью занимали полэкрана)
           SizedBox(
-            height: smallVideoViewHeight,
-            child: VideoList<Video>(
-              scrollDirection: Axis.horizontal,
-              small: true,
-              paginatedVideoList: SingleEndpointList<Video>(() async => list),
-            ),
+            height: compactVideoHeight + 8,
+            child: LayoutBuilder(builder: (context, c) {
+              final w = (c.maxWidth * 0.82).clamp(240.0, 340.0);
+              return ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                itemCount: list.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, i) => SizedBox(
+                  width: w,
+                  child: CompactVideo(video: list[i], onTap: () => _open(context, list[i])),
+                ),
+              );
+            }),
           ),
-          const SizedBox(height: 6),
         ]);
       },
     );

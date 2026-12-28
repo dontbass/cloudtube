@@ -104,6 +104,22 @@ Future<String> ctDirectDescription(String id) async {
 
 bool ctIsDirectUrl(String? url) => url != null && Uri.tryParse(url)?.host == _host;
 
+/// Запрос к своему серверу, который при входе в аккаунт YouTube обслуживается из аккаунта:
+/// /api/v1/auth/… (подписки, лента, история, плейлисты, «нравится»).
+bool ctYtAccountRoute(Uri u) =>
+    !ctDirectActive && (ctYtRefreshToken?.isNotEmpty ?? false) && u.path.startsWith('/api/v1/auth/');
+
+/// «Главная» из аккаунта YouTube (рекомендации, как на ТВ) — для своего сервера при входе в аккаунт.
+Future<List<Map<String, dynamic>>> ctYtAccountHome(int page) {
+  final i = _CtDirect.instance;
+  i._refresh = ctYtRefreshToken;
+  if (i._refresh == null) return Future.value(const []);
+  return i._tvPage('default', page);
+}
+
+/// Сбросить запомненные ленты аккаунта (после входа, выхода или смены аккаунта).
+void ctYtAccountReset() => _CtDirect.instance._resetAccount();
+
 /// HTTP-клиент приложения. Запросы к обычным серверам уходят как есть, а запросы к youtube.direct
 /// обрабатываются здесь: вместо Invidious ответ собирается из YouTube (youtube_explode) в том же
 /// формате, что у Invidious API. Поэтому весь остальной код приложения не знает, что сервера нет.
@@ -114,12 +130,17 @@ class CtHttpClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    if (request.url.host != _host) return _inner.send(request);
+    // свой сервер + вход в аккаунт YouTube: всё «личное» (подписки, лента, история, плейлисты)
+    // берётся из аккаунта YouTube, а видео по-прежнему идёт через сервер
+    final account = request.url.host != _host && ctYtAccountRoute(request.url);
+    if (request.url.host != _host && !account) return _inner.send(request);
     int code = 200;
     Object? body;
     try {
       final auth = request.headers['Authorization'] ?? request.headers['authorization'];
+      final reqBody = request is http.Request ? request.body : '';
       body = await _CtDirect.instance.handle(request.method, request.url,
+          body: reqBody,
           refresh: ctYtRefreshToken ?? (auth != null && auth.startsWith('Bearer ') ? auth.substring(7) : null));
       if (body == null) code = 404;
       CtDpiGuard.ok();
@@ -169,12 +190,12 @@ class _CtDirect {
 
   String? _refresh;
 
-  Future<Object?> handle(String method, Uri u, {String? refresh}) async {
+  Future<Object?> handle(String method, Uri u, {String? refresh, String body = ''}) async {
     final p = u.pathSegments;
     final q = u.queryParameters;
     _refresh = (refresh?.isNotEmpty ?? false) ? refresh : null;
     if (p.length < 3 || p[0] != 'api' || p[1] != 'v1') return null;
-    if (p[2] == 'auth') return _auth(method, p, q);
+    if (p[2] == 'auth') return _auth(method, p, q, body);
     if (method != 'GET') throw _Http(405, 'Без сервера это действие недоступно');
     switch (p[2]) {
       case 'stats':
@@ -690,7 +711,148 @@ class _CtDirect {
     return list;
   }
 
-  Future<Object?> _auth(String method, List<String> p, Map<String, String> q) async {
+  void _resetAccount() {
+    _tvPagers.clear();
+    _subsCache = null;
+    _subsColumn = null;
+    _plCache = null;
+  }
+
+  // ---------- плейлисты аккаунта YouTube ----------
+  static const _likesId = 'LL';
+  static const _laterId = 'WL';
+
+  /// Название «Понравившихся» совпадает с плейлистом «нравится» приложения: кнопка «сердечко»
+  /// ставит и снимает отметку «Нравится» в самом аккаунте YouTube.
+  static const likesTitle = '❤️';
+  List<Map<String, dynamic>>? _plCache;
+  DateTime _plAt = DateTime(2000);
+
+  Map<String, dynamic> _plJson(Map<String, dynamic> pl, List<Map<String, dynamic>> videos, int updated) {
+    final id = '${pl['playlistId']}';
+    return {
+      'type': 'invidiousPlaylist',
+      'title': pl['title'],
+      'playlistId': id,
+      'author': 'YouTube',
+      'authorId': '',
+      'authorUrl': '',
+      'description': id == _likesId ? 'Понравившиеся' : (id == _laterId ? 'Смотреть позже' : ''),
+      'descriptionHtml': '',
+      'videoCount': videos.isNotEmpty && videos.length > (pl['videoCount'] as int? ?? 0) ? videos.length : (pl['videoCount'] ?? videos.length),
+      'isListed': false,
+      'updated': updated,
+      'playlistThumbnail': pl['playlistThumbnail'] ?? '',
+      // indexId = videoId: так приложение удаляет ролик из плейлиста аккаунта
+      'videos': [
+        for (var i = 0; i < videos.length; i++) {...videos[i], 'index': i, 'indexId': videos[i]['videoId']}
+      ],
+    };
+  }
+
+  Future<List<Map<String, dynamic>>> _accountPlaylists() async {
+    if (_plCache != null && DateTime.now().difference(_plAt) < const Duration(minutes: 2)) return _plCache!;
+    final refresh = _refresh!;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    var found = <Map<String, dynamic>>[];
+    try {
+      found = await CtYtAccount.playlists(refresh);
+    } on CtYtAuthError {
+      rethrow;
+    } catch (e) {
+      _log.warning('плейлисты аккаунта: $e');
+    }
+    found = found.where((e) => e['playlistId'] != _likesId && e['playlistId'] != _laterId).toList();
+    // «Понравившиеся» и «Смотреть позже» есть в любом аккаунте; их ролики нужны сразу
+    // (отметка «сердечко» и счётчик «в скольких плейлистах»), остальные — при открытии
+    Future<List<Map<String, dynamic>>> vids(String id) async {
+      try {
+        return await CtYtAccount.playlistVideos(refresh, id, max: 100);
+      } catch (e) {
+        _log.info('плейлист $id: $e');
+        return const [];
+      }
+    }
+
+    final likes = await vids(_likesId);
+    final later = await vids(_laterId);
+    final out = [
+      _plJson({'playlistId': _likesId, 'title': likesTitle}, likes, now),
+      _plJson({'playlistId': _laterId, 'title': 'Смотреть позже'}, later, now - 1),
+      for (var i = 0; i < found.length; i++) _plJson(found[i], const [], now - 2 - i),
+    ];
+    _plCache = out;
+    _plAt = DateTime.now();
+    return out;
+  }
+
+  Future<Object?> _playlists(String method, List<String> p, String body) async {
+    final refresh = _refresh!;
+    Map<String, dynamic> js() {
+      try {
+        final j = jsonDecode(body.isEmpty ? '{}' : body);
+        return j is Map<String, dynamic> ? j : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    // /api/v1/auth/playlists
+    if (p.length == 4) {
+      if (method == 'GET') return _accountPlaylists();
+      if (method == 'POST') {
+        final title = '${js()['title'] ?? ''}'.trim();
+        if (title.isEmpty) throw _Http(400, 'Нужно название плейлиста');
+        if (title == likesTitle) {
+          // «сердечко» приложения — это «Понравившиеся» аккаунта, создавать нечего
+          return {'title': likesTitle, 'playlistId': _likesId};
+        }
+        final id = await CtYtAccount.createPlaylist(refresh, title, public: '${js()['privacy']}' == 'public');
+        _plCache = null;
+        return {'title': title, 'playlistId': id ?? ''};
+      }
+      throw _Http(405, 'Это действие с плейлистами недоступно');
+    }
+    final id = p[4];
+    // /api/v1/auth/playlists/:id
+    if (p.length == 5) {
+      if (method == 'GET') {
+        final all = await _accountPlaylists();
+        final meta = all.firstWhere((e) => e['playlistId'] == id,
+            orElse: () => {'playlistId': id, 'title': 'Плейлист'});
+        final videos = await CtYtAccount.playlistVideos(refresh, id);
+        // число = сколько отдали: иначе приложение пошло бы догружать «публичные» страницы
+        // с сервера, а личных плейлистов (и «Понравившихся») сервер не знает
+        return _plJson(meta, videos, meta['updated'] as int? ?? 0)..['videoCount'] = videos.length;
+      }
+      if (method == 'DELETE') {
+        if (id == _likesId || id == _laterId) throw _Http(400, 'Этот список удалить нельзя');
+        await CtYtAccount.deletePlaylist(refresh, id);
+        _plCache = null;
+        return {};
+      }
+      throw _Http(405, 'Изменять плейлист здесь нельзя');
+    }
+    // /api/v1/auth/playlists/:id/videos[/:index]
+    if (p[5] == 'videos') {
+      if (method == 'POST') {
+        final v = '${js()['videoId'] ?? ''}';
+        if (v.isEmpty) throw _Http(400, 'Нет ролика');
+        id == _likesId ? await CtYtAccount.like(refresh, v, true) : await CtYtAccount.editPlaylist(refresh, id, v, true);
+        _plCache = null;
+        return {};
+      }
+      if (method == 'DELETE' && p.length >= 7) {
+        final v = p[6];
+        id == _likesId ? await CtYtAccount.like(refresh, v, false) : await CtYtAccount.editPlaylist(refresh, id, v, false);
+        _plCache = null;
+        return {};
+      }
+    }
+    return null;
+  }
+
+  Future<Object?> _auth(String method, List<String> p, Map<String, String> q, [String body = '']) async {
     if (_refresh == null) throw _Http(401, 'Войдите в аккаунт YouTube (вкладка «Профиль»)');
     final page = int.tryParse(q['page'] ?? '1') ?? 1;
     final what = p.length > 3 ? p[3] : '';
@@ -717,8 +879,7 @@ class _CtDirect {
         if (method != 'GET') return {};
         return (await _tvPage('FEhistory', page)).map((v) => v['videoId']).toList();
       case 'playlists':
-        if (method == 'GET' && p.length == 4) return [];
-        throw _Http(405, 'Плейлисты аккаунта YouTube пока недоступны');
+        return _playlists(method, p, body);
       case 'notifications':
       case 'preferences':
         return method == 'GET' ? (what == 'notifications' ? [] : {}) : {};

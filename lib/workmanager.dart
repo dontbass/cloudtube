@@ -5,7 +5,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:cloudtube/l10n/generated/app_localizations.dart';
 import 'cloudtube/direct.dart';
-import 'cloudtube/yt_account.dart';
+import 'cloudtube/yt_auth.dart';
 import 'package:cloudtube/globals.dart';
 import 'package:cloudtube/notifications/models/db/subscription_notifications.dart';
 import 'package:cloudtube/settings/states/settings.dart';
@@ -95,7 +95,7 @@ _backgroundCheck() async {
     try {
       final cur = await db.getCurrentlySelectedServer();
       ctDirectActive = ctIsDirectUrl(cur.url);
-      ctYtRefreshToken = ctDirectActive && (cur.authToken?.isNotEmpty ?? false) ? cur.authToken : null;
+      CtYtAuth.apply();
     } catch (_) {}
     // каждая проверка сама по себе: ошибка одной (сеть, канал удалён) не отменяет остальные
     for (final step in [_handleSubscriptionsNotifications, _handleChannelNotifications, _handlePlaylistNotifications]) {

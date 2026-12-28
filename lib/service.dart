@@ -1,5 +1,6 @@
 import 'package:cloudtube/cloudtube/storyboard.dart';
 import 'package:cloudtube/cloudtube/direct.dart';
+import 'package:cloudtube/cloudtube/yt_account.dart' show ctYtRefreshToken;
 import 'package:cloudtube/cloudtube/net.dart';
 import 'package:cloudtube/cloudtube/prefetch.dart';
 import 'dart:convert';
@@ -199,6 +200,9 @@ abstract class ServiceBase {
     } else if (s.sidCookie != null && s.sidCookie!.isNotEmpty) {
       log.fine('logged in with cookie');
       return {'Cookie': s.sidCookie!};
+    } else if (ctYtRefreshToken?.isNotEmpty ?? false) {
+      // аккаунт YouTube при своём сервере: запрос обслужит приложение ([ctYtAccountRoute])
+      return {};
     } else {
       throw InvidiousServiceError(
           'No authentication method provided to access authenticated endpoint');

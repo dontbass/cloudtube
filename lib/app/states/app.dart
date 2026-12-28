@@ -1,6 +1,6 @@
 import 'package:cloudtube/cloudtube/links.dart';
 import 'package:cloudtube/cloudtube/direct.dart';
-import 'package:cloudtube/cloudtube/yt_account.dart';
+import 'package:cloudtube/cloudtube/yt_auth.dart';
 import 'dart:async';
 
 import 'package:bloc/bloc.dart';
@@ -106,7 +106,7 @@ class AppCubit extends Cubit<AppState> {
 
   setServer(Server s) {
     ctDirectActive = ctIsDirectUrl(s.url);
-    ctYtRefreshToken = ctDirectActive && (s.authToken?.isNotEmpty ?? false) ? s.authToken : null;
+    CtYtAuth.apply();
     emit(state.copyWith(server: s, firstIndex: 0));
   }
 
@@ -114,9 +114,11 @@ class AppCubit extends Cubit<AppState> {
     emit(state.copyWith(homeLayout: db.getHomeLayout()));
   }
 
+  /// Вошли в аккаунт сервера или в аккаунт YouTube (он действует и со своим сервером).
   bool get isLoggedIn =>
       (state.server?.authToken?.isNotEmpty ?? false) ||
-      (state.server?.sidCookie?.isNotEmpty ?? false);
+      (state.server?.sidCookie?.isNotEmpty ?? false) ||
+      CtYtAuth.signedIn;
 
   // Set the whole app in a loading state.
   setGlobalLoading(bool loading) {

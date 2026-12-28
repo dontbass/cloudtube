@@ -181,6 +181,12 @@ void main() {
       expect((jsonDecode(r.body) as Map)['playlistId'], 'PLnew');
     });
 
+    test('запрос с заголовком charset=utf-16 (так ходят каналы и видео) не падает', () async {
+      final r = await app().get(Uri.parse('https://srv.example/api/v1/auth/playlists'),
+          headers: {'Content-Type': 'application/json; charset=utf-16'});
+      expect(r.statusCode, 200);
+    });
+
     test('видео и остальное — по-прежнему через сервер', () async {
       await app().get(Uri.parse('https://srv.example/api/v1/videos/vid00000001'));
       expect(innerCalls, 1);

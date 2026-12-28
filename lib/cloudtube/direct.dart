@@ -138,7 +138,11 @@ class CtHttpClient extends http.BaseClient {
     Object? body;
     try {
       final auth = request.headers['Authorization'] ?? request.headers['authorization'];
-      final reqBody = request is http.Request ? request.body : '';
+      // тело — из байтов: геттер body падает на заголовке charset=utf-16 (его ставят запросы
+      // каналов и видео), из-за этого не открывались каналы и пустели подписки
+      final reqBody = request is http.Request && request.bodyBytes.isNotEmpty
+          ? utf8.decode(request.bodyBytes, allowMalformed: true)
+          : '';
       body = await _CtDirect.instance.handle(request.method, request.url,
           body: reqBody,
           refresh: ctYtRefreshToken ?? (auth != null && auth.startsWith('Bearer ') ? auth.substring(7) : null));

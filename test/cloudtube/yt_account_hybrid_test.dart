@@ -60,6 +60,10 @@ Map<String, dynamic> playlistTile(String id, String title, String count) => {
       }
     };
 
+/// Ответ JSON в UTF-8 (в нём кириллица).
+http.Response js(Object o) =>
+    http.Response.bytes(utf8.encode(jsonEncode(o)), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+
 void main() {
   final calls = <(String, Map<String, dynamic>)>[];
   var innerCalls = 0;
@@ -76,7 +80,7 @@ void main() {
         return http.Response('a={clientId:"123-abc.apps.googleusercontent.com",\nb:"secret42"}', 200);
       }
       if (u.contains('/o/oauth2/token')) {
-        return http.Response(jsonEncode({'access_token': 'acc', 'expires_in': 3600}), 200);
+        return js({'access_token': 'acc', 'expires_in': 3600});
       }
       final ep = r.url.path.replaceFirst('/youtubei/v1/', '');
       final body = jsonDecode(r.body) as Map<String, dynamic>;
@@ -84,24 +88,22 @@ void main() {
       if (ep == 'browse') {
         final id = body['browseId'];
         if (id == 'FEplaylist_aggregation') {
-          return http.Response(
-              jsonEncode({
+          return js({
                 'contents': [
                   playlistTile('PLabc', 'Музыка', '12 видео'),
                   playlistTile('LL', 'Понравившиеся', '3 видео'),
                 ]
-              }),
-              200);
+              });
         }
         if (id == 'VLLL') {
-          return http.Response(jsonEncode({'contents': [videoTile('vid00000001'), videoTile('vid00000002')]}), 200);
+          return js({'contents': [videoTile('vid00000001'), videoTile('vid00000002')]});
         }
         if (id == 'VLPLabc') {
-          return http.Response(jsonEncode({'contents': [videoTile('vid00000003')]}), 200);
+          return js({'contents': [videoTile('vid00000003')]});
         }
-        return http.Response(jsonEncode({'contents': []}), 200);
+        return js({'contents': []});
       }
-      if (ep == 'playlist/create') return http.Response(jsonEncode({'playlistId': 'PLnew'}), 200);
+      if (ep == 'playlist/create') return js({'playlistId': 'PLnew'});
       return http.Response('{}', 200);
     });
   });
@@ -123,17 +125,8 @@ void main() {
     expect(p.videos, hasLength(1));
   });
 
-  test('плейлисты аккаунта напрямую', () async {
-    Object? err;
-    List<Map<String, dynamic>> pls = [];
-    try {
-      pls = await CtYtAccount.playlists('refresh1');
-    } catch (e) {
-      err = e;
-    }
-    // ignore: avoid_print
-    print('DEBUG err=$err pls=$pls calls=${calls.map((c) => '${c.$1}:${c.$2['browseId']}').toList()}');
-    expect(err, isNull);
+  test('плейлисты аккаунта: библиотека ТВ', () async {
+    final pls = await CtYtAccount.playlists('refresh1');
     expect(pls.map((e) => e['playlistId']), ['PLabc', 'LL']);
   });
 

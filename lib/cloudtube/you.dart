@@ -13,6 +13,7 @@ import 'mode_switch.dart';
 import 'connect_screen.dart';
 import 'deploy.dart';
 import 'onboarding.dart';
+import 'yt_auth.dart';
 import 'yt_login.dart';
 import 'yt_cookies.dart';
 import 'platform.dart';
@@ -71,6 +72,13 @@ class CtYouPage extends StatelessWidget {
     }
   }
 
+  /// Выйти из аккаунта YouTube (в обоих режимах).
+  static Future<void> logoutYouTube(BuildContext context) async {
+    final app = context.read<AppCubit>();
+    await CtYtAuth.save(null);
+    app.setServer(await db.getCurrentlySelectedServer());
+  }
+
   static Future<void> logout(BuildContext context) async {
     final app = context.read<AppCubit>();
     Server s = await db.getCurrentlySelectedServer();
@@ -96,6 +104,9 @@ class CtYouPage extends StatelessWidget {
     final server = context.select((AppCubit a) => a.state.server);
     final direct = ctIsDirectUrl(server?.url);
     final accent = ctAccent(colors);
+    // вход в YouTube действует в обоих режимах; со своим сервером личное берётся из аккаунта YouTube
+    final ytIn = loggedIn && CtYtAuth.signedIn;
+    final serverIn = !direct && ((server?.authToken?.isNotEmpty ?? false) || (server?.sidCookie?.isNotEmpty ?? false));
 
     // шапка: кто вы и куда подключены — в той же карточке, что и остальное
     final header = Container(
@@ -115,10 +126,7 @@ class CtYouPage extends StatelessWidget {
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
-                  direct
-                      ? (loggedIn ? 'Аккаунт YouTube' : 'Без входа')
-                      : (loggedIn ? 'Аккаунт сервера' : 'Без входа'),
+              Text(ytIn ? 'Аккаунт YouTube' : (serverIn ? 'Аккаунт сервера' : 'Без входа'),
                   style: text.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 2),
               Row(children: [
@@ -140,13 +148,15 @@ class CtYouPage extends StatelessWidget {
           // режим работы — одним нажатием, без захода в настройки
           const CtModeSwitch(),
         ],
-        if (!loggedIn) ...[
+        if (!ytIn) ...[
           const SizedBox(height: 12),
           Text(
               direct
                   ? 'Войдите в аккаунт YouTube — будут ваши рекомендации, подписки и история. '
                       'Вход кодом с телефона или компьютера, как на телевизоре.'
-                  : 'Войдите, чтобы видеть свои подписки, историю и плейлисты.',
+                  : 'Войдите в аккаунт YouTube — рекомендации, подписки, история, плейлисты и «нравится» '
+                      'будут из вашего аккаунта, а видео по-прежнему пойдёт через ваш сервер. '
+                      'Вход кодом, как на телевизоре.',
               style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant)),
           const SizedBox(height: 12),
           FilledButton.icon(
@@ -156,11 +166,11 @@ class CtYouPage extends StatelessWidget {
                 foregroundColor: Colors.white,
                 minimumSize: const Size.fromHeight(48),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-            onPressed: () => direct
-                ? Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CtYtLoginScreen()))
-                : login(context),
-            label: Text(direct ? 'Войти в аккаунт YouTube' : 'Войти в аккаунт'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CtYtLoginScreen())),
+            label: const Text('Войти в аккаунт YouTube'),
           ),
+          if (!direct && !serverIn)
+            TextButton(onPressed: () => login(context), child: const Text('Войти в аккаунт сервера')),
         ],
       ]),
     );
@@ -260,12 +270,15 @@ class CtYouPage extends StatelessWidget {
           title: 'Обучающий тур',
           subtitle: 'Короткая экскурсия по приложению',
           onTap: () => CtOnboarding.start(context)),
-      if (loggedIn)
+      if (ytIn)
         CtCard(
             icon: Icons.logout,
-            title: direct ? 'Выйти из аккаунта YouTube' : 'Выйти из аккаунта',
+            title: 'Выйти из аккаунта YouTube',
+            subtitle: direct ? null : 'Подписки и история снова будут с сервера',
             danger: true,
-            onTap: () => logout(context)),
+            onTap: () => logoutYouTube(context)),
+      if (serverIn)
+        CtCard(icon: Icons.logout, title: 'Выйти из аккаунта сервера', danger: true, onTap: () => logout(context)),
     ];
 
     return ListView(
@@ -302,20 +315,18 @@ class CtSubsHint extends StatelessWidget {
               textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           Text(
-              direct
-                  ? 'Войдите в аккаунт YouTube — подписки, рекомендации и история подтянутся сами. '
-                      'Пароль вводится только на сайте Google.'
-                  : 'Войдите в аккаунт вашего сервера, чтобы видеть подписки.',
+              'Войдите в аккаунт YouTube — подписки, рекомендации и история подтянутся сами. '
+              'Пароль вводится только на сайте Google.',
               textAlign: TextAlign.center,
               style: TextStyle(color: colors.onSurfaceVariant)),
           const SizedBox(height: 20),
           FilledButton.icon(
             icon: const Icon(Icons.login),
-            label: Text(direct ? 'Войти в аккаунт YouTube' : 'Войти в аккаунт'),
-            onPressed: () => direct
-                ? Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CtYtLoginScreen()))
-                : CtYouPage.login(context),
+            label: const Text('Войти в аккаунт YouTube'),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CtYtLoginScreen())),
           ),
+          if (!direct)
+            TextButton(onPressed: () => CtYouPage.login(context), child: const Text('Войти в аккаунт сервера')),
         ]),
       ),
     );

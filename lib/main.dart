@@ -9,7 +9,7 @@ import 'package:cloudtube/cloudtube/tv_scale.dart';
 import 'package:cloudtube/videos/models/video.dart';
 import 'package:cloudtube/settings/models/db/server.dart';
 import 'package:cloudtube/cloudtube/direct.dart';
-import 'package:cloudtube/cloudtube/yt_account.dart';
+import 'package:cloudtube/cloudtube/yt_auth.dart';
 import 'package:cloudtube/cloudtube/yt_cookies.dart';
 import 'package:cloudtube/cloudtube/platform.dart';
 import 'package:cloudtube/cloudtube/desktop_player.dart';
@@ -176,7 +176,7 @@ Future<void> main(List<String> args) async {
     final cur = await db.getCurrentlySelectedServer();
     ctDirectActive = ctIsDirectUrl(cur.url);
     CtYtCookies.load();
-    ctYtRefreshToken = ctDirectActive && (cur.authToken?.isNotEmpty ?? false) ? cur.authToken : null;
+    CtYtAuth.apply(); // вход в YouTube действует и со своим сервером
     hasServer = true;
     // аккаунт YouTube: список «Смотреть позже» и позиции из истории — в фоне, после запуска
     Future.delayed(const Duration(seconds: 8), CtYtSync.refresh);

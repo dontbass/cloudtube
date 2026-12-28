@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -8,6 +10,8 @@ import '../app/states/app.dart';
 import '../globals.dart';
 import '../main.dart' show isTv;
 import 'yt_account.dart';
+import 'yt_auth.dart';
+import 'yt_sync.dart';
 
 /// Вход в аккаунт YouTube кодом (как на телевизорах и в SmartTube): пароль вводится только на сайте Google.
 class CtYtLoginScreen extends StatefulWidget {
@@ -22,10 +26,22 @@ class _CtYtLoginScreenState extends State<CtYtLoginScreen> {
   String? _error;
   bool _closed = false;
 
+  /// Уже вошли: экран показывает аккаунт и кнопки «Выйти» / «Войти в другой аккаунт».
+  late bool _signedIn = CtYtAuth.signedIn;
+
   @override
   void initState() {
     super.initState();
-    _start();
+    if (!_signedIn) _start();
+  }
+
+  Future<void> _logout() async {
+    final app = context.read<AppCubit>();
+    await CtYtAuth.save(null);
+    app.setServer(await db.getCurrentlySelectedServer());
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Вы вышли из аккаунта YouTube')));
+    Navigator.of(context).pop(false);
   }
 
   @override
@@ -46,10 +62,10 @@ class _CtYtLoginScreenState extends State<CtYtLoginScreen> {
       final refresh = await CtYtAccount.waitForLogin(code, cancelled: () => _closed);
       if (_closed || !mounted) return;
       final app = context.read<AppCubit>();
-      var s = await db.getCurrentlySelectedServer();
-      s = s.copyWith(authToken: refresh, sidCookie: null);
-      await db.upsertServer(s);
-      app.setServer(s);
+      // вход общий для обоих режимов: хранится у записи «YouTube напрямую»
+      await CtYtAuth.save(refresh);
+      app.setServer(await db.getCurrentlySelectedServer());
+      unawaited(CtYtSync.refresh());
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Вы вошли в аккаунт YouTube: подписки, рекомендации и история')));
@@ -74,7 +90,29 @@ class _CtYtLoginScreenState extends State<CtYtLoginScreen> {
     }
 
     Widget body;
-    if (_error != null) {
+    if (_signedIn) {
+      body = Column(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.account_circle, size: 64, color: colors.primary),
+        const SizedBox(height: 12),
+        Text('Вы вошли в аккаунт YouTube', style: text.headlineSmall),
+        const SizedBox(height: 8),
+        Text('Рекомендации, подписки, история, «Смотреть позже», плейлисты и «нравится» — из вашего аккаунта.',
+            textAlign: TextAlign.center, style: TextStyle(color: colors.onSurfaceVariant)),
+        const SizedBox(height: 20),
+        Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
+          FilledButton.icon(
+            autofocus: true,
+            onPressed: () {
+              setState(() => _signedIn = false);
+              _start();
+            },
+            icon: const Icon(Icons.switch_account),
+            label: const Text('Войти в другой аккаунт'),
+          ),
+          OutlinedButton.icon(onPressed: _logout, icon: const Icon(Icons.logout), label: const Text('Выйти')),
+        ]),
+      ]);
+    } else if (_error != null) {
       body = Column(mainAxisSize: MainAxisSize.min, children: [
         Icon(Icons.error_outline, size: 48, color: colors.error),
         const SizedBox(height: 12),

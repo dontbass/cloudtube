@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 
 import 'server_caps.dart';
 import 'theme.dart';
+import 'yt_account.dart' show ctYtRefreshToken;
 import 'yt_sync.dart';
 import '../main.dart' show isTv;
 import '../home/views/components/home.dart' show smallVideoViewHeight;
@@ -53,6 +54,28 @@ PaginatedList<Video> ctSectionList(String id, {bool fill = true, Duration delay 
           CtPerf.firstVideos();
         }
       }
+    }, fill: fill);
+  }
+  if (id.isEmpty && !ctDirectActive && (ctYtRefreshToken?.isNotEmpty ?? false)) {
+    // свой сервер + вход в аккаунт YouTube: «Главная» — рекомендации аккаунта, как на ТВ;
+    // не получилось — обычная лента сервера
+    return CtPagedList<Video>((page) async {
+      try {
+        final r = await ctYtAccountHome(page);
+        if (r.isNotEmpty || page > 1) return r.map(Video.fromJson).toList();
+      } catch (_) {
+        if (page > 1) return <Video>[];
+      } finally {
+        if (page == 1 && !ctHomeReady.isCompleted) {
+          ctHomeReady.complete();
+          CtPerf.firstVideos();
+        }
+      }
+      try {
+        final l = await service.getPopular();
+        if (l.isNotEmpty) return l;
+      } catch (_) {}
+      return service.getTrending();
     }, fill: fill);
   }
   if (id.isEmpty) {

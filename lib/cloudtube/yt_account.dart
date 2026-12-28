@@ -187,6 +187,79 @@ class CtYtAccount {
     return CtTvPage.parse(j);
   }
 
+  /// Плейлисты аккаунта (библиотека ТВ). Разделы у YouTube для ТВ называются по-разному —
+  /// пробуем по очереди, пока не найдутся плитки плейлистов.
+  static Future<List<Map<String, dynamic>>> playlists(String refresh) async {
+    Object? err;
+    for (final id in const ['FEplaylist_aggregation', 'FElibrary', 'FEmy_youtube']) {
+      try {
+        var page = await browse(refresh, browseId: id);
+        final out = [...page.playlists];
+        // длинная библиотека — ещё пара страниц
+        for (var i = 0; i < 3 && page.continuation != null; i++) {
+          page = await browse(refresh, continuation: page.continuation);
+          for (final p in page.playlists) {
+            if (!out.any((e) => e['playlistId'] == p['playlistId'])) out.add(p);
+          }
+        }
+        if (out.isNotEmpty) return out;
+      } on CtYtAuthError {
+        rethrow;
+      } catch (e) {
+        err = e;
+      }
+    }
+    if (err != null) throw err;
+    return [];
+  }
+
+  /// Ролики плейлиста аккаунта (VL<id>): первые страницы, до [max] роликов.
+  static Future<List<Map<String, dynamic>>> playlistVideos(String refresh, String playlistId, {int max = 200}) async {
+    var page = await browse(refresh, browseId: 'VL$playlistId');
+    final out = [...page.videos];
+    while (out.length < max && page.continuation != null) {
+      page = await browse(refresh, continuation: page.continuation);
+      if (page.videos.isEmpty) break;
+      for (final v in page.videos) {
+        if (!out.any((e) => e['videoId'] == v['videoId'])) out.add(v);
+      }
+    }
+    return out;
+  }
+
+  static Future<String?> createPlaylist(String refresh, String title, {bool public = false}) async {
+    final j = await innertube(refresh, 'playlist/create', {
+      'title': title,
+      'privacyStatus': public ? 'PUBLIC' : 'PRIVATE',
+      'videoIds': <String>[],
+    });
+    final id = j['playlistId'];
+    return id is String ? id : null;
+  }
+
+  static Future<void> deletePlaylist(String refresh, String playlistId) async {
+    await innertube(refresh, 'playlist/delete', {'playlistId': playlistId});
+  }
+
+  /// Добавить ролик в плейлист аккаунта или убрать из него.
+  static Future<void> editPlaylist(String refresh, String playlistId, String videoId, bool add) async {
+    await innertube(refresh, 'browse/edit_playlist', {
+      'playlistId': playlistId,
+      'actions': [
+        add
+            ? {'action': 'ACTION_ADD_VIDEO', 'addedVideoId': videoId}
+            : {'action': 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', 'removedVideoId': videoId}
+      ],
+    });
+  }
+
+  /// «Нравится» в аккаунте YouTube (или снять отметку).
+  static Future<void> like(String refresh, String videoId, bool on) async {
+    await innertube(refresh, on ? 'like/like' : 'like/removelike', {
+      'target': {'videoId': videoId}
+    });
+  }
+
   static Future<void> subscribe(String refresh, String channelId, bool on) async {
     await innertube(refresh, on ? 'subscription/subscribe' : 'subscription/unsubscribe', {
       'channelIds': [channelId]
@@ -215,12 +288,16 @@ class CtDeviceCode {
 class CtTvPage {
   final List<Map<String, dynamic>> videos = [];
   final List<Map<String, dynamic>> channels = [];
+
+  /// Плитки плейлистов (библиотека аккаунта): playlistId, title, videoCount, playlistThumbnail.
+  final List<Map<String, dynamic>> playlists = [];
   String? continuation;
 
   static CtTvPage parse(Map<String, dynamic> j) {
     final p = CtTvPage();
     final seenV = <String>{};
     final seenC = <String>{};
+    final seenP = <String>{};
     void walk(dynamic n) {
       if (n is Map) {
         final tile = n['tileRenderer'];
@@ -230,6 +307,8 @@ class CtTvPage {
           // плитка канала (страница «Все подписки» и т. п.)
           final c = _channelTile(tile);
           if (c != null && seenC.add('${c['authorId']}')) p.channels.add(c);
+          final pl = _playlistTile(tile);
+          if (pl != null && seenP.add('${pl['playlistId']}')) p.playlists.add(pl);
         }
         final next = n['nextContinuationData'] ?? n['reloadContinuationData'];
         if (p.continuation == null && next is Map && next['continuation'] is String) p.continuation = next['continuation'] as String;
@@ -315,6 +394,28 @@ class CtTvPage {
     ctDirectBriefs[id] = v;
     if (ctDirectBriefs.length > 2000) ctDirectBriefs.remove(ctDirectBriefs.keys.first);
     return v;
+  }
+
+  /// Плитка плейлиста: id из browseEndpoint (VL…) или watchEndpoint.playlistId, название и число роликов.
+  static Map<String, dynamic>? _playlistTile(Map tile) {
+    final type = '${tile['contentType'] ?? ''}';
+    if (!type.contains('PLAYLIST')) return null;
+    var id = _findWhere(tile['onSelectCommand'], (k, v) => k == 'browseId' && v is String && v.startsWith('VL'));
+    if (id is String) {
+      id = id.substring(2);
+    } else {
+      id = _find(tile['onSelectCommand'], 'playlistId');
+    }
+    if (id is! String || id.isEmpty) return null;
+    final meta = (tile['metadata'] as Map?)?['tileMetadataRenderer'] as Map?;
+    final title = _text(meta?['title']);
+    if (title.isEmpty) return null;
+    var count = 0;
+    final m = RegExp(r'(\d[\d\s ]*)\s*(видео|video|ролик)', caseSensitive: false).firstMatch(jsonEncode(meta ?? const {}));
+    if (m != null) count = int.tryParse(m.group(1)!.replaceAll(RegExp(r'[\s ]'), '')) ?? 0;
+    final thumbs = _find(tile['header'], 'thumbnails');
+    final thumb = thumbs is List && thumbs.isNotEmpty ? '${(thumbs.last as Map?)?['url'] ?? ''}' : '';
+    return {'playlistId': id, 'title': title, 'videoCount': count, 'playlistThumbnail': thumb};
   }
 
   /// Плитка канала: id из browseEndpoint, название из метаданных, аватар из шапки.

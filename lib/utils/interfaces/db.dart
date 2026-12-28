@@ -1,3 +1,4 @@
+import 'package:cloudtube/cloudtube/yt_account.dart' show ctYtRefreshToken;
 import 'package:easy_debounce/easy_debounce.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:cloudtube/offline_subscriptions/models/offline_subscription.dart';
@@ -71,7 +72,8 @@ abstract class IDbClient {
   Future<bool> isLoggedInToCurrentServer() async {
     var currentlySelectedServer = await getCurrentlySelectedServer();
     return (currentlySelectedServer.authToken?.isNotEmpty ?? false) ||
-        (currentlySelectedServer.sidCookie?.isNotEmpty ?? false);
+        (currentlySelectedServer.sidCookie?.isNotEmpty ?? false) ||
+        (ctYtRefreshToken?.isNotEmpty ?? false); // аккаунт YouTube: личное берётся из него
   }
 
   double getVideoProgress(String videoId);

@@ -8,6 +8,7 @@ import 'package:river_player/river_player.dart';
 import '../../../videos/models/video.dart';
 import '../../states/player.dart';
 import '../../../cloudtube/sponsor_toast.dart';
+import '../../../cloudtube/net_player.dart';
 import '../../../main.dart' show isTv;
 
 class VideoPlayer extends StatefulWidget {
@@ -77,6 +78,9 @@ class _VideoPlayerState extends State<VideoPlayer> {
                     // телефон: «Пропущен фрагмент …» поверх видео (на ТВ — в панели управления)
                     if (!isTv && !widget.miniPlayer)
                       const Positioned(left: 12, bottom: 44, child: IgnorePointer(child: CtSponsorToast())),
+                    // телефон/планшет: «Медленная сеть — 480p» / «Вернуть 1080p»
+                    if (!isTv && !widget.miniPlayer)
+                      Positioned(right: 12, bottom: 44, child: CtQualityBanner(onRaise: cubit.ctRaiseQuality)),
                   ]),
           );
         },

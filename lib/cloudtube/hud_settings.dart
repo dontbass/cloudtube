@@ -5,6 +5,7 @@ import '../router.dart';
 import '../settings/views/tv/screens/settings.dart' as tvs;
 import '../utils/views/components/select_list_dialog.dart';
 import 'player_hud.dart';
+import 'direct.dart' show ctDirectActive;
 import 'prefetch.dart';
 import 'prefs.dart';
 import 'settings_ui.dart';
@@ -199,6 +200,32 @@ SettingsSection ctPrefetchSettingsSection(VoidCallback changed) {
           },
           title: 'Предзагрузка видео'),
     ),
+    // только режим «YouTube напрямую» (со своим сервером качество выбирает сервер)
+    if (ctDirectActive)
+      SettingsTile.switchTile(
+        leading: const Icon(Icons.auto_awesome_motion_outlined),
+        initialValue: CtPrefs.phoneAuto.value,
+        onToggle: (v) async {
+          await CtPrefs.phoneAuto.set(v);
+          changed();
+        },
+        title: const Text('Качество «Авто»'),
+        description: const Text('Плеер сам понижает и повышает качество по скорости сети, без остановки. '
+            'Выключено — выбранное качество; при медленной сети оно снижается, а когда скорость '
+            'вернётся, появится кнопка «Вернуть»'),
+      ),
+    if (ctDirectActive)
+      SettingsTile.switchTile(
+        leading: const Icon(Icons.speed_rounded),
+        initialValue: CtPrefs.quic.value,
+        onToggle: (v) async {
+          await CtPrefs.quic.set(v);
+          changed();
+        },
+        title: const Text('Видео по HTTP/3 (QUIC)'),
+        description: const Text('Устойчивее на мобильном интернете и при переходе между Wi-Fi и сотовой сетью. '
+            'Нужны сервисы Google; без них и при обходе блокировок — обычное соединение'),
+      ),
   ]);
 }
 

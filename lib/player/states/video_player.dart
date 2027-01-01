@@ -1,6 +1,7 @@
 import 'package:cloudtube/cloudtube/audio_tracks.dart';
 import 'package:cloudtube/cloudtube/direct.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:cloudtube/videos/models/ided_video.dart';
 import 'package:easy_debounce/easy_throttle.dart';
 import 'package:flutter/material.dart';
@@ -29,6 +30,8 @@ import '../core/stream_source.dart';
 import '../core/watchdog.dart';
 import '../../cloudtube/tv_scale.dart';
 import '../../cloudtube/up_next.dart';
+import '../../cloudtube/net_player.dart';
+import '../../cloudtube/prefs.dart';
 import 'interfaces/media_player.dart';
 
 part 'video_player.freezed.dart';
@@ -52,7 +55,8 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
           initialized: v.initialized,
           playing: videoController?.isPlaying() == true,
           buffering: v.isBuffering,
-          position: v.position);
+          position: v.position,
+          buffered: state.bufferPosition);
     },
     nudgePlay: () => videoController?.play(),
     onFail: (why) => _recover(why),
@@ -75,6 +79,9 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
   @override
   close() async {
     _watch.stop();
+    _netTimer?.cancel();
+    _netTimer = null;
+    ctHideQualityNote();
     disposeControllers();
     super.close();
   }
@@ -186,11 +193,14 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
     final id = v.videoId;
     _watch.stop();
     final tvDirect = _ctCurHeight != null;
+    // «Авто»: ступень ниже считаем от того, что сейчас играет (или от потолка)
+    final ref = _ctAuto ? _ctAutoRef(id) : (_ctCurHeight ?? 0);
     final action = _recovery.onFailure(id,
         tvDirect: tvDirect,
+        auto: _ctAuto,
         ownDash: _ctDashHeight != null,
         usingDash: isUsingDash(),
-        canLower: [2160, 1440, 1080, 720, 480, 360].any((h) => h < (_ctCurHeight ?? 0)));
+        canLower: [2160, 1440, 1080, 720, 480, 360].any((h) => h < ref));
     final n = _recovery.fails;
     log.warning('playback problem on $id: $why → $action (#$n)');
     switch (action) {
@@ -203,7 +213,7 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
         _ctNoDashFor = id;
         CtTrace.mark('плеер: $why — сбой №$n, переход на HLS того же качества');
       case CtRecovery.lowerQuality:
-        final lower = [2160, 1440, 1080, 720, 480, 360].firstWhere((h) => h < (_ctCurHeight ?? 99999));
+        final lower = [2160, 1440, 1080, 720, 480, 360].firstWhere((h) => h < (_ctAuto ? ref : (_ctCurHeight ?? 99999)));
         _ctCapFor = id;
         _ctCapOverride = lower;
         _ctItagFor = null;
@@ -236,6 +246,7 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
       CtTrace.mark('плеер: ${et.name}');
     }
     forwardEvent(event);
+    _ctTrackRebuffer(et);
     if (event.betterPlayerEventType == BetterPlayerEventType.exception) {
       CtTrace.note('ExoPlayer: ${event.parameters?['exception'] ?? event.parameters}');
       _recover('ошибка плеера');
@@ -293,6 +304,8 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
     if (video.videoId != state.video?.videoId) {
       _forceProgressive = false;
       _recovery.reset(video.videoId);
+      _advisor.reset();
+      ctHideQualityNote();
     }
     emit(state.copyWith(startAt: startAt, video: video));
     playVideo(false, startAt: startAt);
@@ -345,6 +358,8 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
       if (offline) {
         String videoPath = await newState.offlineVideo!.effectivePath;
 
+        _tuned = false;
+        _ctAuto = false;
         betterPlayerDataSource = BetterPlayerDataSource(
           BetterPlayerDataSourceType.file,
           videoPath,
@@ -355,6 +370,7 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
         assert(newState.video!.formatStreams != null);
         assert(newState.video!.adaptiveFormats != null);
 
+        _tuned = CtNetPlayer.tuned(tv: isTv);
         var server = await db.getCurrentlySelectedServer();
         String baseUrl = (server).url;
         final v = newState.video!;
@@ -386,10 +402,13 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
           noOwnDash: _ctNoDashFor == id,
           cap: _ctCapFor == id ? _ctCapOverride! : ctTvQualityCap,
           itag: _ctItagFor == id ? _ctItag : null,
+          auto: _tuned && CtNetPlayer.auto,
         ));
         CtTrace.mark(choice.trace);
         ctNowQuality.value = choice.qualityLabel;
-        _ctFiltered = choice.fixedQuality;
+        _ctFiltered = choice.fixedQuality || choice.kind == CtStreamKind.ownDashAuto;
+        _ctAuto = choice.kind == CtStreamKind.ownDashAuto;
+        if (_ctAuto) ctNowQuality.value = 'Авто';
         _ctDashHeight = choice.kind == CtStreamKind.ownDash ? choice.height : null;
         _ctCurHeight = choice.fixedQuality ? choice.height : null;
         if (choice.kind == CtStreamKind.ownDash) _ctCurItag = choice.itag;
@@ -405,7 +424,7 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
         log.info('Playing url (${choice.kind.name}) $videoUrl');
 
         final format = switch (choice.kind) {
-          CtStreamKind.ownDash || CtStreamKind.serverDash => BetterPlayerVideoFormat.dash,
+          CtStreamKind.ownDash || CtStreamKind.ownDashAuto || CtStreamKind.serverDash => BetterPlayerVideoFormat.dash,
           CtStreamKind.hls || CtStreamKind.hlsSingle => BetterPlayerVideoFormat.hls,
           CtStreamKind.progressive => BetterPlayerVideoFormat.other,
         };
@@ -439,7 +458,15 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
           resolutions: resolutions.isNotEmpty ? resolutions : null,
           // старт по первым ~0,6 с данных (по умолчанию ExoPlayer ждёт 2,5 с буфера — это и есть пауза перед стартом).
           // 1440p/4K: VP9 15–40 Мбит/с — буфер длиннее и старт после 1,5 с, иначе на Wi-Fi подкачки
-          bufferingConfiguration: uhd
+          // планшет/телефон, YouTube напрямую: буфер до 2 минут — переживать провалы связи в дороге
+          bufferingConfiguration: _tuned
+              ? BetterPlayerBufferingConfiguration(
+                  minBufferMs: CtNetPlayer.buffer.$1,
+                  maxBufferMs: CtNetPlayer.buffer.$2,
+                  bufferForPlaybackMs: CtNetPlayer.buffer.$3,
+                  bufferForPlaybackAfterRebufferMs: CtNetPlayer.buffer.$4,
+                )
+              : uhd
               ? const BetterPlayerBufferingConfiguration(
                   minBufferMs: 15000,
                   maxBufferMs: 60000,
@@ -456,6 +483,18 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
       }
 
       WakelockPlus.enable();
+      // нативной части — до создания плеера и до потока: терпеливая сеть, HTTP/3
+      await CtNetPlayer.configure(tuned: _tuned);
+      _watch.patient = _tuned;
+      _playAt = DateTime.now();
+      _bufStart = null;
+      _rbStart = null;
+      if (_tuned) {
+        _startNet();
+      } else {
+        _netTimer?.cancel();
+        _netTimer = null;
+      }
 
       bool fillVideo = settings.state.fillFullscreen;
 
@@ -606,9 +645,145 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
   /// Сейчас играет свой DASH ТВ (качество выбирается перезапуском с нужным потолком).
   bool get ctDashActive => _ctMenu;
 
+  // ---- планшет/телефон, YouTube напрямую: сеть и качество (lib/cloudtube/net_player.dart) ----
+  bool _tuned = false;
+  bool _ctAuto = false;
+  Timer? _netTimer;
+  final _advisor = CtQualityAdvisor();
+  CtNetStats? _lastStats;
+  DateTime _playAt = DateTime(2000);
+  DateTime? _bufStart, _rbStart;
+  String? _offeredFor;
+  bool _netBusy = false;
+
+  /// «Авто»: от какой высоты считать ступень ниже — что играет сейчас, но не выше потолка.
+  int _ctAutoRef(String id) {
+    final cap = math.min(1080, _ctCapFor == id ? _ctCapOverride! : ctTvQualityCap);
+    final h = _lastStats?.height;
+    return h != null && h > 0 ? math.min(h, cap) : cap;
+  }
+
+  void _startNet() {
+    _netTimer?.cancel();
+    _advisor.reset();
+    _netTimer = Timer.periodic(const Duration(seconds: 2), (_) => _netTick());
+  }
+
+  /// Подгрузки (кроме запуска) — в журнал: сколько ждали, скорость, качество.
+  void _ctTrackRebuffer(BetterPlayerEventType et) {
+    if (!_tuned) return;
+    if (et == BetterPlayerEventType.bufferingStart) {
+      if (videoController?.videoPlayerController?.value.initialized == true) _rbStart ??= DateTime.now();
+    } else if (et == BetterPlayerEventType.bufferingEnd && _rbStart != null) {
+      final d = DateTime.now().difference(_rbStart!);
+      _rbStart = null;
+      if (d < const Duration(milliseconds: 700)) return;
+      final st = _lastStats;
+      CtTrace.mark('сеть: подгрузка ${(d.inMilliseconds / 1000).toStringAsFixed(1)} с'
+          '${st != null && st.estimate > 0 ? ' · ${CtNetStats.mbps(st.estimate)}' : ''}'
+          '${st?.height != null ? ' · ${st!.height}p' : ''}');
+    }
+  }
+
+  Future<void> _netTick() async {
+    if (isClosed || !_tuned || _netBusy) return;
+    _netBusy = true;
+    try {
+      final st = await CtNetPlayer.stats();
+      if (st == null || isClosed) return;
+      if (_lastStats == null) {
+        CtTrace.mark('сеть: ${st.transportLabel}${st.cronet != null ? ' (${st.cronet})' : ''}'
+            '${st.estimate > 0 ? ', оценка ${CtNetStats.mbps(st.estimate)}' : ''}');
+      }
+      final prevH = _lastStats?.height;
+      _lastStats = st;
+      final v = videoController?.videoPlayerController?.value;
+      final id = state.video?.videoId;
+      if (v == null || !v.initialized || id == null) return;
+      if (_ctAuto) {
+        if (st.height != null && st.height! > 0) {
+          ctNowQuality.value = 'Авто · ${st.height}p';
+          if (prevH != null && prevH > 0 && prevH != st.height) {
+            CtTrace.mark('сеть: «Авто» ${prevH}p → ${st.height}p'
+                '${st.estimate > 0 ? ' (${CtNetStats.mbps(st.estimate)})' : ''}');
+          }
+        }
+        return;
+      }
+      final cur = _ctCurHeight;
+      if (cur == null) return; // запасной HLS без выбора качества
+      // ручной режим: долгая подгрузка при медленной сети — ступенью ниже
+      if (v.isBuffering && !_watch.userPaused) {
+        _bufStart ??= DateTime.now();
+        final since = DateTime.now().difference(_playAt);
+        final bitrate = CtDashLocal.bitrateOf(id, _ctCurItag);
+        if (since > const Duration(seconds: 20) &&
+            _advisor.shouldLower(
+                bufferingFor: DateTime.now().difference(_bufStart!),
+                estimate: st.estimate,
+                currentBitrate: bitrate > 0 ? bitrate : st.bitrate)) {
+          _lowerStep(id, cur, st);
+        }
+        return;
+      }
+      _bufStart = null;
+      // скорость держится — предложить вернуть качество (не выше выбранного пользователем)
+      final preferred = ctTvQualityCap;
+      final t = _advisor.sample(
+          current: cur, preferred: preferred, bitrates: CtDashLocal.bitrates(id, cap: preferred), estimate: st.estimate);
+      if (t != null && _offeredFor != '$id:$t') {
+        _offeredFor = '$id:$t';
+        _advisor.reset();
+        CtTrace.mark('сеть: скорость ${CtNetStats.mbps(st.estimate)} — можно вернуть ${t}p');
+        ctShowQualityNote(CtQualityNote('Сеть стала быстрее', raiseTo: t));
+      }
+    } finally {
+      _netBusy = false;
+    }
+  }
+
+  /// Ручной режим: ступенью ниже (только для этого ролика), с той же секунды.
+  void _lowerStep(String id, int cur, CtNetStats st) {
+    final hs = CtDashLocal.bitrates(id).keys.where((h) => h < cur && h >= 144).toList()..sort();
+    if (hs.isEmpty) return;
+    final lower = hs.last;
+    final pos = videoController?.videoPlayerController?.value.position;
+    _ctCapFor = id;
+    _ctCapOverride = lower;
+    _ctItagFor = null;
+    _advisor.reset();
+    _bufStart = null;
+    CtTrace.mark('сеть: долгая подгрузка при ${CtNetStats.mbps(st.estimate)} — качество ${lower}p');
+    ctShowQualityNote(CtQualityNote('Медленная сеть — ${lower}p'));
+    playVideo(false, startAt: pos != null && pos > const Duration(seconds: 1) ? pos : null);
+  }
+
+  /// Кнопка «Вернуть …p»: качество [h] для этого ролика (выбранный потолок — снова без ограничения).
+  void ctRaiseQuality(int h) {
+    final id = state.video?.videoId;
+    if (id == null || isClosed) return;
+    final pos = videoController?.videoPlayerController?.value.position;
+    if (h >= ctTvQualityCap) {
+      _ctCapFor = null;
+    } else {
+      _ctCapFor = id;
+      _ctCapOverride = h;
+    }
+    _ctItagFor = null;
+    _recovery.reset(id);
+    _advisor.reset();
+    CtTrace.mark('плеер: качество возвращено до ${h}p');
+    playVideo(false, startAt: pos != null && pos > const Duration(seconds: 1) ? pos : null);
+  }
+
+  /// В меню качества есть «Авто» (телефон/планшет, YouTube напрямую).
+  bool get _autoMenu => _tuned && state.video != null && CtDashLocal.formats(state.video!.videoId).isNotEmpty;
+
   // меню «Видеоформат» (как в SmartTube) — и на своём DASH, и на запасном HLS
   bool get _ctMenu =>
-      _ctCurHeight != null && state.video != null && CtDashLocal.formats(state.video!.videoId).isNotEmpty;
+      (_ctCurHeight != null || _ctAuto) &&
+      state.video != null &&
+      CtDashLocal.formats(state.video!.videoId).isNotEmpty;
 
 
   void _ctPreferHighQuality({bool retry = true}) {
@@ -632,7 +807,10 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
   @override
   List<String> getVideoTracks() {
     if (_ctMenu) {
-      return CtDashLocal.formats(state.video!.videoId).map(CtDashLocal.label).toList();
+      final labels = CtDashLocal.formats(state.video!.videoId).map(CtDashLocal.label).toList();
+      if (!_autoMenu) return labels;
+      final h = _lastStats?.height;
+      return ['Авто${_ctAuto && h != null && h > 0 ? ' · сейчас ${h}p' : ' — по скорости сети'}', ...labels];
     }
     if (state.video != null) {
       if (videoController?.betterPlayerAsmsTracks.isNotEmpty ?? false) {
@@ -653,8 +831,10 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
   @override
   int selectedVideoTrack() {
     if (_ctMenu) {
+      if (_ctAuto) return _autoMenu ? 0 : -1;
       if (_ctDashHeight == null) return -1; // играет запасной HLS
-      return CtDashLocal.formats(state.video!.videoId).indexWhere((f) => '${f['itag']}' == _ctCurItag);
+      final i = CtDashLocal.formats(state.video!.videoId).indexWhere((f) => '${f['itag']}' == _ctCurItag);
+      return _autoMenu && i >= 0 ? i + 1 : i;
     }
     if (state.video != null) {
       if (isUsingDash()) {
@@ -774,10 +954,28 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
   @override
   selectVideoTrack(int index) {
     if (_ctMenu) {
-      // формат из меню: этот ролик — ровно он, высота запоминается как потолок для следующих
       final id = state.video!.videoId;
+      if (_autoMenu) {
+        if (index == 0) {
+          // «Авто»: качество выбирает плеер по скорости сети (запоминается)
+          if (_ctAuto) return;
+          final pos = videoController?.videoPlayerController?.value.position;
+          unawaited(CtPrefs.phoneAuto.set(true));
+          _ctItagFor = null;
+          _ctCapFor = null;
+          _recovery.reset(id);
+          ctHideQualityNote();
+          CtTrace.mark('плеер: качество «Авто»');
+          playVideo(false, startAt: pos != null && pos > const Duration(seconds: 1) ? pos : null);
+          return;
+        }
+        index -= 1;
+        // выбран формат — ручной режим (запоминается)
+        unawaited(CtPrefs.phoneAuto.set(false));
+      }
+      // формат из меню: этот ролик — ровно он, высота запоминается как потолок для следующих
       final fs = CtDashLocal.formats(id);
-      if (index < 0 || index >= fs.length || (_ctDashHeight != null && '${fs[index]['itag']}' == _ctCurItag)) return;
+      if (index < 0 || index >= fs.length || (!_ctAuto && _ctDashHeight != null && '${fs[index]['itag']}' == _ctCurItag)) return;
       final f = fs[index];
       final pos = videoController?.videoPlayerController?.value.position;
       _ctItagFor = id;

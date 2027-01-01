@@ -123,6 +123,14 @@ class RiverPlayerPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
                 )
                 videoPlayers.put(handle.id(), player)
             }
+            // CloudTube: настройки сети плеера и сводка для журнала
+            "ctNet" -> {
+                CtNet.tuned = call.argument<Boolean>("tuned") ?: false
+                CtNet.cronet = call.argument<Boolean>("cronet") ?: false
+                if (CtNet.cronet) CtNet.prepare(flutterState!!.applicationContext!!)
+                result.success(null)
+            }
+            "ctStats" -> result.success(CtNet.stats(flutterState!!.applicationContext!!))
             PRE_CACHE_METHOD -> preCache(call, result)
             STOP_PRE_CACHE_METHOD -> stopPreCache(call, result)
             CLEAR_CACHE_METHOD -> clearCache(result)

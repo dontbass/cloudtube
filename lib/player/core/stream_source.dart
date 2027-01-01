@@ -64,6 +64,9 @@ class CtStreamRequest {
   /// Запас на диске (ahead.dart): плеер читает с 127.0.0.1, приложение качает вперёд.
   final bool ahead;
 
+  /// Прямая трансляция.
+  final bool live;
+
   const CtStreamRequest({
     required this.videoId,
     required this.hlsUrl,
@@ -80,6 +83,7 @@ class CtStreamRequest {
     this.itag,
     this.auto = false,
     this.ahead = false,
+    this.live = false,
   });
 }
 
@@ -154,6 +158,10 @@ Future<CtStreamChoice> ctPickStream(CtStreamRequest r) async {
   final dubHeaders = dubUrl == null ? headers : <String, String>{...?r.serverHeaders(dubUrl), ...ctDirectStreamHeaders(dubUrl)};
   final dashOneTrack = r.tvDirect && !r.noOwnDash && dubUrl != null && CtDashLocal.audioTrackCount(r.videoId) == 1;
   if (dashOneTrack && CtAudio.prefersDub) await CtHlsLocal.probeAudio(r.videoId, dubUrl, dubHeaders);
+  // трансляция без HLS (YouTube напрямую, клиент ТВ): DASH-манифест трансляции как есть
+  if (r.live && !isHls && ctDirectActive && (r.dashUrl ?? '').isNotEmpty) {
+    return CtStreamChoice(kind: CtStreamKind.serverDash, url: r.dashUrl!, headers: ctDirectStreamHeaders(r.dashUrl!));
+  }
   // запас на диске: все качества AVC в манифесте, адреса — на локальный сервер
   if (r.ahead &&
       r.tvDirect &&

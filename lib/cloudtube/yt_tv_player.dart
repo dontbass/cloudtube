@@ -173,6 +173,14 @@ abstract final class CtYtTvPlayer {
           if (n != null) ns.add(n);
         }
       }
+      // трансляции: манифесты HLS/DASH — параметр n у них в пути (/n/…/), его тоже расшифровать
+      final nPath = RegExp(r'/n/([^/]+)');
+      for (final k in const ['hlsManifestUrl', 'dashManifestUrl']) {
+        final u = sd[k];
+        if (u is! String) continue;
+        final n = nPath.firstMatch(u)?.group(1) ?? Uri.tryParse(u)?.queryParameters['n'];
+        if (n != null) ns.add(n);
+      }
       final solved = sigs.isEmpty && ns.isEmpty
           ? const <String, String?>{}
           : await _solver.solveBulk(playerUrl, {
@@ -201,9 +209,25 @@ abstract final class CtYtTvPlayer {
         f['url'] = uri.replace(queryParameters: qp).toString();
         ok++;
       }
+      for (final k in const ['hlsManifestUrl', 'dashManifestUrl']) {
+        final u = sd[k];
+        if (u is! String) continue;
+        var v = u.replaceAllMapped(nPath, (m) => solved[m.group(1)] != null ? '/n/${solved[m.group(1)]}' : m.group(0)!);
+        final uri = Uri.tryParse(v);
+        final qn = uri?.queryParameters['n'];
+        if (uri != null && qn != null && solved[qn] != null) {
+          v = uri.replace(queryParameters: {...uri.queryParameters, 'n': solved[qn]!}).toString();
+        }
+        sd[k] = v;
+      }
+      if ((r['videoDetails'] as Map?)?['isLive'] == true) {
+        CtTrace.mark('адаптер: ТВ — трансляция: HLS ${sd['hlsManifestUrl'] != null ? 'есть' : 'нет'}, '
+            'DASH ${sd['dashManifestUrl'] != null ? 'есть' : 'нет'}');
+      }
       CtTrace.mark('адаптер: ТВ — ссылок ${all.length}, готово $ok (подписей ${sigs.length}, n ${ns.length})');
-      preferred = ok > 0;
-      return ok == 0 ? null : r;
+      final manifest = sd['hlsManifestUrl'] is String || sd['dashManifestUrl'] is String;
+      preferred = ok > 0 || manifest;
+      return ok == 0 && !manifest ? null : r;
     } catch (e) {
       CtTrace.mark('адаптер: ТВ — ошибка: ${'$e'.split('\n').first}');
       _log.warning('tv player $id: $e');

@@ -381,7 +381,8 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
         assert(newState.video!.formatStreams != null);
         assert(newState.video!.adaptiveFormats != null);
 
-        _tuned = CtNetPlayer.tuned(tv: isTv);
+        // трансляции — обычные настройки плеера (запас на диске и терпеливый режим — для роликов)
+        _tuned = CtNetPlayer.tuned(tv: isTv) && newState.video!.liveNow != true;
         var server = await db.getCurrentlySelectedServer();
         String baseUrl = (server).url;
         final v = newState.video!;
@@ -415,8 +416,15 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
           itag: _ctItagFor == id ? _ctItag : null,
           auto: _tuned && CtNetPlayer.auto,
           ahead: _tuned && CtNetPlayer.ahead,
+          live: v.liveNow == true,
         ));
         CtTrace.mark(choice.trace);
+        if (choice.url.isEmpty) {
+          // нечего играть (раньше плеер молча стоял с пустой ссылкой) — ошибка с кнопкой «Повторить»
+          CtTrace.mark('плеер: нет потока для воспроизведения${v.liveNow == true ? ' (трансляция)' : ''}');
+          player.setEvent(const MediaEvent(state: MediaState.error));
+          return;
+        }
         ctNowQuality.value = choice.qualityLabel;
         _ctFiltered = choice.fixedQuality || choice.kind == CtStreamKind.ownDashAuto;
         _ctAuto = choice.kind == CtStreamKind.ownDashAuto;

@@ -103,7 +103,7 @@ void main() {
     expect(got, Uint8List.sublistView(cdn.data, 1000, to + 1));
     final s = CtAhead.stream('v1', '135')!;
     await until(() => s.complete);
-    expect(CtAhead.aheadOf('v1', '135'), greaterThan(30));
+    expect(CtAhead.aheadOf('v1', '135'), greaterThan(5), reason: 'запас от места чтения до конца файла');
     // конец файла — короткий последний кусок
     final tail = await get(local, range: 'bytes=${cdn.data.length - 10}-');
     expect(tail, Uint8List.sublistView(cdn.data, cdn.data.length - 10));

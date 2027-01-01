@@ -230,4 +230,20 @@ void main() {
           reason: 'выше выбранного не поднимаем');
     });
   });
+
+  test('сменили качество: прежнее отдаётся по запросу, но без запаса вперёд', () async {
+    final big = FakeCdn(40 * CtAhead.chunk);
+    await big.start();
+    try {
+      final a = CtAhead.localUrl('v4', fmt('135', big.url('a'), big.data.length), const {});
+      CtAhead.localUrl('v4', fmt('136', big.url('b'), big.data.length), const {});
+      CtAhead.setActiveVideo('v4', '136');
+      final got = await get(a, range: 'bytes=0-1000');
+      expect(got, Uint8List.sublistView(big.data, 0, 1001), reason: 'плеер дочитывает прежнее качество');
+      await Future<void>.delayed(const Duration(seconds: 2));
+      expect(CtAhead.stream('v4', '135')!.aheadChunks, lessThan(20), reason: 'запас вперёд для него не качается');
+    } finally {
+      await big.srv.close(force: true);
+    }
+  });
 }

@@ -84,7 +84,7 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
     _netTimer?.cancel();
     _netTimer = null;
     ctHideQualityNote();
-    if (_ahead) CtAhead.keepOnly(null);
+    if (_ahead) CtAhead.releaseLater();
     disposeControllers();
     super.close();
   }

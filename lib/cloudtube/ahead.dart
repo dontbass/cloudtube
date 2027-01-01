@@ -105,7 +105,10 @@ abstract final class CtAhead {
   static CtAheadStream? stream(String videoId, String itag) => _streams['$videoId/$itag'];
 
   /// Качать видео только формата [videoItag] (и звук): остальные видеоформаты ролика — стоп.
+  static final _active = <String, String>{};
+
   static void setActiveVideo(String videoId, String videoItag) {
+    _active[videoId] = videoItag;
     for (final s in _streams.values) {
       if (s.videoId != videoId || !s.mime.startsWith('video/')) continue;
       final was = s.wanted;
@@ -114,8 +117,20 @@ abstract final class CtAhead {
     }
   }
 
+  static int _gen = 0;
+
+  /// Плеер закрыт: удалить запас через минуту, если за это время ролик не открыли снова
+  /// (плеер пересоздаётся — мини-плеер, полный экран — и не должен терять запас).
+  static void releaseLater() {
+    final g = ++_gen;
+    Timer(const Duration(minutes: 1), () {
+      if (g == _gen) keepOnly(null);
+    });
+  }
+
   /// Оставить запас только ролика [videoId] (остальные удалить).
   static void keepOnly(String? videoId) {
+    if (videoId != null) _gen++; // ролик открыт — отложенное удаление отменяется
     final gone = _streams.values.where((s) => s.videoId != videoId).toList();
     for (final s in gone) {
       s.dispose();
@@ -156,7 +171,8 @@ abstract final class CtAhead {
       }
       final s = _streams['${seg[2]}/${seg[3]}'];
       if (s == null) {
-        res.statusCode = HttpStatus.notFound;
+        // не 404: для плеера это была бы окончательная ошибка, а 503 он просто повторит
+        res.statusCode = HttpStatus.serviceUnavailable;
         return;
       }
       final m = RegExp(r'bytes=(\d+)-(\d*)').firstMatch(req.headers.value(HttpHeaders.rangeHeader) ?? '');
@@ -207,6 +223,7 @@ abstract final class CtAhead {
 
   /// Для тестов: всё забыть.
   static Future<void> resetForTests() async {
+    _active.clear();
     for (final s in _streams.values) {
       s.dispose();
     }
@@ -292,7 +309,9 @@ class CtAheadStream {
       _readChunk = c;
       _evict();
     }
-    wanted = true;
+    // видео другого качества (плеер дочитывает его при смене) — отдаём по запросу, без запаса
+    final act = CtAhead._active[videoId];
+    if (!mime.startsWith('video/') || act == null || act == itag) wanted = true;
     _ensureRunning();
     _wake();
   }
@@ -365,6 +384,13 @@ class CtAheadStream {
     unawaited(_run().whenComplete(() => _running = false));
   }
 
+  /// Кусок, который ждёт плеер (для потока без запаса).
+  int? _nextWaited() {
+    final waited = _waiters.entries.where((e) => e.value.isNotEmpty && !_has(e.key)).map((e) => e.key).toList()
+      ..sort();
+    return waited.firstOrNull;
+  }
+
   /// Следующий недостающий кусок в окне (сначала тот, который ждёт плеер).
   int? _nextMissing() {
     final waited = _waiters.entries.where((e) => e.value.isNotEmpty).map((e) => e.key).toList()..sort();
@@ -383,7 +409,7 @@ class CtAheadStream {
   Future<void> _run() async {
     var fails = 0;
     while (!_disposed) {
-      final next = wanted ? _nextMissing() : null;
+      final next = wanted ? _nextMissing() : _nextWaited();
       if (next == null) {
         _kick = Completer<void>();
         await _kick!.future.timeout(const Duration(seconds: 3), onTimeout: () {});

@@ -84,7 +84,7 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
     _netTimer?.cancel();
     _netTimer = null;
     ctHideQualityNote();
-    if (_ahead) CtAhead.keepOnly(null);
+    if (_ahead) CtAhead.releaseLater();
     disposeControllers();
     super.close();
   }
@@ -504,7 +504,8 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
 
       WakelockPlus.enable();
       // нативной части — до создания плеера и до потока: терпеливая сеть, HTTP/3
-      await CtNetPlayer.configure(tuned: _tuned, ahead: _ahead, height: _ahead ? _aheadH : null);
+      await CtNetPlayer.configure(
+          tuned: _tuned, ahead: _ahead, bitrate: _ahead && _aheadH != null ? _ladder[_aheadH]?.$2 : null);
       _watch.patient = _tuned;
       _playAt = DateTime.now();
       _bufStart = null;
@@ -869,7 +870,7 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
     _aheadH = h;
     _aq.changed(DateTime.now());
     CtAhead.setActiveVideo(id, itag);
-    unawaited(CtNetPlayer.select(h));
+    unawaited(CtNetPlayer.select(_ladder[h]!.$2));
     if (!_ctAuto) {
       // ручной режим: для этого ролика (перезапуск не вернёт прежнее)
       _ctCapFor = id;
@@ -1201,7 +1202,9 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
         unawaited(CtPrefs.phoneAuto.set(false));
         final fs0 = CtDashLocal.formats(id);
         if (_ahead && index >= 0 && index < fs0.length) {
-          final h = (fs0[index]['height'] as num?)?.toInt() ?? 0;
+          // качество — короткая сторона кадра (вертикальные ролики)
+          final fh = (fs0[index]['height'] as num?)?.toInt() ?? 0, fw = (fs0[index]['width'] as num?)?.toInt() ?? 0;
+          final h = fw > 0 && fw < fh ? fw : fh;
           if (_ladder.containsKey(h) && _ladder[h]!.$1 == '${fs0[index]['itag']}') {
             // формат из запаса на диске — без перезапуска
             _ctAuto = false;

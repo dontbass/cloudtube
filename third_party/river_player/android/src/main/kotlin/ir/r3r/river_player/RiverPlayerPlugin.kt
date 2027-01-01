@@ -128,7 +128,7 @@ class RiverPlayerPlugin : FlutterPlugin, ActivityAware, MethodCallHandler {
                 CtNet.tuned = call.argument<Boolean>("tuned") ?: false
                 CtNet.cronet = call.argument<Boolean>("cronet") ?: false
                 if (CtNet.cronet) CtNet.prepare(flutterState!!.applicationContext!!)
-                if (call.hasArgument("height")) CtNet.select(call.argument<Int>("height"))
+                if (call.hasArgument("bitrate")) CtNet.select(call.argument<Int>("bitrate"))
                 result.success(null)
             }
             "ctStats" -> result.success(CtNet.stats(flutterState!!.applicationContext!!))

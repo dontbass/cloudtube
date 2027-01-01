@@ -44,8 +44,9 @@ object CtNet {
     @Volatile private var current: WeakReference<ExoPlayer>? = null
     @Volatile private var selector: WeakReference<DefaultTrackSelector>? = null
 
-    /** Высота кадра, которую выбрало приложение (запас на диске), null — выбирает плеер. */
-    @Volatile var height: Int? = null
+    /** Битрейт дорожки, которую выбрало приложение (запас на диске), null — выбирает плеер.
+     *  По битрейту, а не по высоте: он однозначен и не зависит от ориентации кадра. */
+    @Volatile var bitrate: Int? = null
         private set
 
     /** Последний использованный способ загрузки — для журнала. */
@@ -60,21 +61,21 @@ object CtNet {
         }
     }
 
-    /** Качество выбирает приложение: только дорожка высотой [h] (смена — без остановки). */
-    fun select(h: Int?) {
-        height = h
+    /** Качество выбирает приложение: только дорожка с битрейтом [br] (смена — без остановки). */
+    fun select(br: Int?) {
+        bitrate = br
         applyHeight()
     }
 
     private fun applyHeight() {
         val ts = selector?.get() ?: return
         try {
-            val h = height
+            val br = bitrate
             val b = ts.buildUponParameters()
-            if (h == null || h <= 0) {
-                b.setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE).setMinVideoSize(0, 0)
+            if (br == null || br <= 0) {
+                b.setMaxVideoBitrate(Int.MAX_VALUE).setMinVideoBitrate(0)
             } else {
-                b.setMaxVideoSize(Int.MAX_VALUE, h).setMinVideoSize(0, h)
+                b.setMaxVideoBitrate(br).setMinVideoBitrate(br)
             }
             ts.setParameters(b)
         } catch (e: Throwable) {

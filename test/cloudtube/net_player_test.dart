@@ -205,4 +205,24 @@ void main() {
     expect(got.where((a) => a == CtRecovery.giveUp), [CtRecovery.giveUp]);
     expect(got.last, CtRecovery.giveUp);
   });
+
+  test('вертикальный ролик: качество по короткой стороне (1080×1920 — это 1080p)', () async {
+    Map<String, Object> v(int itag, int w, int h, int br) => {
+          'itag': itag, 'height': h, 'width': w, 'fps': 30, 'bitrate': br,
+          'mimeType': 'video/mp4; codecs="avc1.640028"', 'url': 'https://rr.googlevideo.com/v$itag',
+          'initRange': {'start': '0', 'end': '700'}, 'indexRange': {'start': '701', 'end': '2000'},
+        };
+    CtDashLocal.remember('vert', [
+      v(137, 1080, 1920, 4000000),
+      v(136, 720, 1280, 2000000),
+      v(135, 480, 854, 1000000),
+      {
+        'itag': 140, 'height': 0, 'bitrate': 130000, 'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+        'url': 'https://rr.googlevideo.com/a',
+        'initRange': {'start': '0', 'end': '600'}, 'indexRange': {'start': '601', 'end': '900'},
+      },
+    ], 60000);
+    expect(CtDashLocal.avcLadder('vert').keys.toSet(), {1080, 720, 480});
+    expect(CtDashLocal.isAvcUpTo1080('vert', '137'), isTrue);
+  });
 }

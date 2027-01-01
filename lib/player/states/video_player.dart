@@ -420,6 +420,10 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
         ctNowQuality.value = choice.qualityLabel;
         _ctFiltered = choice.fixedQuality || choice.kind == CtStreamKind.ownDashAuto;
         _ctAuto = choice.kind == CtStreamKind.ownDashAuto;
+        _ctDashHeight = choice.kind == CtStreamKind.ownDash ? choice.height : null;
+        _ctCurHeight = choice.fixedQuality ? choice.height : null;
+        if (choice.kind == CtStreamKind.ownDash) _ctCurItag = choice.itag;
+        // запас на диске — после общих значений: он сам задаёт качество, «Авто» и меню
         _ahead = choice.ahead;
         if (_ahead) {
           _aheadSetup(id);
@@ -427,9 +431,7 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
           _aheadH = null;
         }
         if (_ctAuto) ctNowQuality.value = _ahead && _aheadH != null ? 'Авто · ${_aheadH}p' : 'Авто';
-        _ctDashHeight = choice.kind == CtStreamKind.ownDash ? choice.height : null;
-        _ctCurHeight = choice.fixedQuality ? choice.height : null;
-        if (choice.kind == CtStreamKind.ownDash) _ctCurItag = choice.itag;
+        if (_ahead && !_ctAuto && _aheadH != null) ctNowQuality.value = '${_aheadH}p';
         // ТВ: частота экрана под ролик (25/50 к/с — 50 Гц, 24 — 24 Гц, 30/60 — 60 Гц)
         if (choice.kind == CtStreamKind.ownDash) unawaited(CtAfr.forFps(CtDashLocal.fpsOf(id, choice.itag)));
         final uhd = (choice.height ?? 0) >= 1440;

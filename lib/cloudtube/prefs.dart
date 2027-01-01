@@ -65,6 +65,13 @@ abstract final class CtPrefs {
   static final tvQuality = _int('ct-tv-quality', 2160, min: 144, max: 2160);
   static final phoneQuality = _int('ct-phone-quality', 1080, min: 144, max: 2160);
 
+  /// Телефон и планшет, YouTube напрямую: качество «Авто» (плеер сам меняет его по скорости сети).
+  /// Выкл — ручной режим: выбранное качество, при медленной сети — ступенью ниже с предложением вернуть.
+  static final phoneAuto = _bool('ct-phone-auto', true);
+
+  /// Видео по HTTP/3 (QUIC) через Cronet, если он есть на устройстве.
+  static final quic = _bool('ct-quic', true);
+
   /// Качество в плеере Windows: последнее выбранное (по умолчанию 1080p).
   static final desktopQuality = _int('ct-desktop-quality', 1080, min: 144, max: 2160);
 

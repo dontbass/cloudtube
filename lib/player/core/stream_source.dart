@@ -10,6 +10,10 @@ enum CtStreamKind {
   /// ТВ без сервера: свой DASH с одним качеством (как в SmartTube).
   ownDash,
 
+  /// Телефон/планшет без сервера, «Авто»: свой DASH с несколькими качествами — плеер сам
+  /// меняет их по скорости сети.
+  ownDashAuto,
+
   /// ТВ без сервера: HLS, оставлен один вариант качества.
   hlsSingle,
 
@@ -53,6 +57,9 @@ class CtStreamRequest {
   final int cap;
   final String? itag;
 
+  /// «Авто» (несколько качеств), если формат не выбран вручную.
+  final bool auto;
+
   const CtStreamRequest({
     required this.videoId,
     required this.hlsUrl,
@@ -67,6 +74,7 @@ class CtStreamRequest {
     this.hlsSingle = true,
     this.cap = 2160,
     this.itag,
+    this.auto = false,
   });
 }
 
@@ -103,6 +111,7 @@ class CtStreamChoice {
 
   String get trace => switch (kind) {
         CtStreamKind.ownDash => 'плеер: DASH ${height}p (одно качество)',
+        CtStreamKind.ownDashAuto => 'плеер: DASH «Авто» до ${height}p ($qualityLabel)',
         CtStreamKind.hlsSingle => 'плеер: HLS ${height}p (одно качество)',
         CtStreamKind.hls => 'плеер: HLS',
         CtStreamKind.serverDash => 'плеер: DASH сервера',
@@ -134,6 +143,21 @@ Future<CtStreamChoice> ctPickStream(CtStreamRequest r) async {
   final dubHeaders = dubUrl == null ? headers : <String, String>{...?r.serverHeaders(dubUrl), ...ctDirectStreamHeaders(dubUrl)};
   final dashOneTrack = r.tvDirect && !r.noOwnDash && dubUrl != null && CtDashLocal.audioTrackCount(r.videoId) == 1;
   if (dashOneTrack && CtAudio.prefersDub) await CtHlsLocal.probeAudio(r.videoId, dubUrl, dubHeaders);
+  if (r.auto && r.itag == null && r.tvDirect && !r.noOwnDash && !CtAudio.needsHls(r.videoId)) {
+    final d = await CtDashLocal.buildAuto(r.videoId, cap: r.cap);
+    if (d != null) {
+      if (dashOneTrack && CtAudio.tracks(r.videoId).length < 2) {
+        unawaited(CtHlsLocal.probeAudio(r.videoId, dubUrl, dubHeaders));
+      }
+      return CtStreamChoice(
+        kind: CtStreamKind.ownDashAuto,
+        url: d.$1,
+        headers: {...?r.serverHeaders(d.$3), ...ctDirectStreamHeaders(d.$3)},
+        height: d.$2,
+        qualityLabel: 'Авто · ${d.$4} кач.',
+      );
+    }
+  }
   if (r.tvDirect && !r.noOwnDash && !CtAudio.needsHls(r.videoId)) {
     final d = await CtDashLocal.build(r.videoId, cap: r.cap, itag: r.itag);
     if (d != null) {

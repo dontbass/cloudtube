@@ -39,10 +39,13 @@ class CtRecoveryPolicy {
 
   /// Учесть сбой ролика [id] и решить, что делать.
   /// [tvDirect] — ТВ без сервера (своё качество), [ownDash] — сейчас играет свой DASH,
-  /// [usingDash] — DASH сервера Invidious, [canLower] — есть качество ниже текущего.
+  /// [usingDash] — DASH сервера Invidious, [canLower] — есть качество ниже текущего,
+  /// [auto] — «Авто» на планшете: качество и так подстраивается само, поэтому сначала два
+  /// перезапуска с той же секунды, затем потолок ступенью ниже (HLS не нужен — теряется «Авто»).
   CtRecovery onFailure(
     String id, {
     required bool tvDirect,
+    bool auto = false,
     bool ownDash = false,
     bool usingDash = false,
     bool canLower = true,
@@ -54,8 +57,12 @@ class CtRecoveryPolicy {
     _last = t;
     _fails++;
 
-    if (_fails > (tvDirect ? maxFails : 3)) return CtRecovery.giveUp;
+    if (_fails > (tvDirect || auto ? maxFails : 3)) return CtRecovery.giveUp;
     if (_fails == 1) return CtRecovery.retrySame;
+    if (auto) {
+      if (_fails == 2) return CtRecovery.retrySame;
+      return canLower ? CtRecovery.lowerQuality : CtRecovery.retrySame;
+    }
     if (tvDirect) {
       if (_fails == 2 && ownDash) return CtRecovery.switchToHls;
       return canLower ? CtRecovery.lowerQuality : CtRecovery.retrySame;

@@ -16,6 +16,8 @@ CtStreamRequest req({
   bool tvDirect = false,
   bool noOwnDash = false,
   String id = 'v1',
+  bool auto = false,
+  String? itag,
 }) =>
     CtStreamRequest(
       videoId: id,
@@ -28,6 +30,8 @@ CtStreamRequest req({
       useServerDash: serverDash,
       tvDirect: tvDirect,
       noOwnDash: noOwnDash,
+      auto: auto,
+      itag: itag,
     );
 
 void main() {
@@ -107,5 +111,30 @@ void main() {
         videoId: 's1', hlsUrl: null, dashUrl: null, formatStreams: const [], serverUrl: 'https://srv',
         serverHeaders: (_) => null, tvDirect: true, cap: 720));
     expect(low.height, 720);
+  });
+
+  test('телефон/планшет, «Авто»: свой DASH с несколькими качествами; выбранный формат — одно качество', () async {
+    Map<String, Object> v(int itag, int h, int br) => {
+          'itag': itag, 'height': h, 'width': h * 16 ~/ 9, 'fps': 30, 'bitrate': br,
+          'mimeType': 'video/mp4; codecs="avc1.4d401f"', 'url': 'https://rr.googlevideo.com/v$itag',
+          'initRange': {'start': '0', 'end': '700'}, 'indexRange': {'start': '701', 'end': '2000'},
+        };
+    CtDashLocal.remember('au1', [
+      v(137, 1080, 4500000),
+      v(136, 720, 2500000),
+      v(135, 480, 1200000),
+      {
+        'itag': 140, 'height': 0, 'bitrate': 130000, 'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
+        'url': 'https://rr.googlevideo.com/a',
+        'initRange': {'start': '0', 'end': '600'}, 'indexRange': {'start': '601', 'end': '900'},
+      },
+    ], 60000);
+    final a = await ctPickStream(req(id: 'au1', tvDirect: true, auto: true));
+    expect(a.kind, CtStreamKind.ownDashAuto);
+    expect(a.height, 1080);
+    expect(a.fixedQuality, isFalse);
+    final m = await ctPickStream(req(id: 'au1', tvDirect: true, auto: true, itag: '136'));
+    expect(m.kind, CtStreamKind.ownDash);
+    expect(m.height, 720);
   });
 }

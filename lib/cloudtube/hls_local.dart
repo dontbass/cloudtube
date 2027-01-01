@@ -531,6 +531,60 @@ class CtDashLocal {
       v = byH[hs.first]!;
     }
     final a = audios.first;
+    final url = await _publish(e.$2, [v], a);
+    return (url, _h(v), v['url'] as String, '${v['itag']}');
+  }
+
+  /// Высоты AVC для режима «Авто»: высота → формат (при равной высоте — до 30 к/с, затем битрейт).
+  static Map<int, Map> _avcByHeight(String id, int cap) {
+    final e = _raw[id];
+    if (e == null) return const {};
+    final out = <int, Map>{};
+    for (final f in e.$1.whereType<Map>().where(_ok)) {
+      if (!'${f['mimeType']}'.startsWith('video/') || !_avc(f)) continue;
+      final h = _h(f);
+      if (h <= 0 || h > cap || h > 1080) continue;
+      final cur = out[h];
+      final better = cur == null ||
+          (_fps(f) <= 30 && _fps(cur) > 30) ||
+          ((_fps(f) <= 30) == (_fps(cur) <= 30) && _br(f) > _br(cur));
+      if (better) out[h] = f;
+    }
+    return out;
+  }
+
+  /// Высота → битрейт (бит/с) качеств, между которыми можно переключаться (для подсказки
+  /// «вернуть качество» в ручном режиме).
+  static Map<int, int> bitrates(String id, {int cap = 2160}) =>
+      {for (final e in _byHeight(id).entries) if (e.key <= cap) e.key: _br(e.value)};
+
+  /// Битрейт формата [itag] (бит/с), 0 — неизвестен.
+  static int bitrateOf(String id, String? itag) {
+    final f = _raw[id]?.$1.whereType<Map>().where((f) => '${f['itag']}' == itag).firstOrNull;
+    return f == null ? 0 : _br(f);
+  }
+
+  /// «Авто»: манифест с несколькими качествами AVC (до [cap], не выше 1080p) — плеер сам
+  /// переключает их по скорости сети без перезапуска. (адрес, высший кадр, адрес видеодорожки,
+  /// число качеств) или null, если качеств меньше двух.
+  static Future<(String, int, String, int)?> buildAuto(String id, {int cap = 1080}) async {
+    final e = _raw[id];
+    if (e == null) return null;
+    final byH = _avcByHeight(id, cap);
+    if (byH.length < 2) return null;
+    final all = e.$1.whereType<Map>().where(_ok).toList();
+    final audios = CtAudio.filterFormats(id, all.where((f) => '${f['mimeType']}'.startsWith('audio/mp4')).toList())
+      ..sort((a, b) => _br(b).compareTo(_br(a)));
+    if (audios.isEmpty) return null;
+    final hs = byH.keys.toList()..sort();
+    final vs = [for (final h in hs) byH[h]!];
+    final url = await _publish(e.$2, vs, audios.first);
+    return (url, hs.last, vs.last['url'] as String, vs.length);
+  }
+
+  /// Записать манифест (видео [vs] — одно или несколько качеств, звук [a]) и вернуть его адрес.
+  static Future<String> _publish(int durationMs, List<Map> vs, Map a) async {
+    final v = vs.last;
     String esc(String s) => s
         .replaceAll('&', '&amp;')
         .replaceAll('<', '&lt;')
@@ -550,20 +604,20 @@ class CtDashLocal {
           '</Representation>';
     }
 
-    var durMs = e.$2;
+    var durMs = durationMs;
     if (durMs <= 0) durMs = int.tryParse('${v['approxDurationMs'] ?? 0}') ?? 0;
     final mpd = '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" profiles="urn:mpeg:dash:profile:isoff-on-demand:2011" '
         'type="static" minBufferTime="PT1.5S" mediaPresentationDuration="PT${(durMs / 1000).toStringAsFixed(3)}S">'
         '<Period>'
-        '<AdaptationSet mimeType="${mime(v)}" subsegmentAlignment="true" startWithSAP="1">${rep(v, true)}</AdaptationSet>'
+        '<AdaptationSet mimeType="${mime(v)}" subsegmentAlignment="true" startWithSAP="1">${vs.map((f) => rep(f, true)).join()}</AdaptationSet>'
         '<AdaptationSet mimeType="${mime(a)}" lang="und" subsegmentAlignment="true" startWithSAP="1">${rep(a, false)}</AdaptationSet>'
         '</Period></MPD>';
     final name = 'd${++CtHlsLocal._n}.mpd';
     CtHlsLocal._lists[name] = mpd;
     if (CtHlsLocal._lists.length > 20) CtHlsLocal._lists.remove(CtHlsLocal._lists.keys.first);
     final port = await CtHlsLocal._port();
-    return ('http://127.0.0.1:$port/$name', _h(v), v['url'] as String, '${v['itag']}');
+    return 'http://127.0.0.1:$port/$name';
   }
 }
 

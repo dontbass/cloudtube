@@ -10,12 +10,16 @@ class PlaybackSnapshot {
   /// До куда загружено (null — неизвестно). Растёт — данные идут, это не зависание.
   final Duration? buffered;
 
+  /// Плеер ждёт сеть (её нет, или данные для него ещё идут) — не сбой: перезапуск не поможет.
+  final bool netWait;
+
   const PlaybackSnapshot(
       {required this.initialized,
       required this.playing,
       required this.buffering,
       required this.position,
-      this.buffered});
+      this.buffered,
+      this.netWait = false});
 }
 
 /// Один сторож воспроизведения вместо трёх таймеров (запуск, автозапуск, зависание).
@@ -93,6 +97,13 @@ class CtPlaybackWatchdog {
     if (_failed) return; // о сбое сообщаем один раз, до следующего start()
     _elapsed += dt;
     final s = read();
+    if (s != null && s.netWait) {
+      // ждём сеть: ни «не открылось», ни «зависло» — отсчёт с нуля, когда сеть появится
+      _elapsed = Duration.zero;
+      _still = Duration.zero;
+      _lastPos = s.position;
+      return;
+    }
     if (s == null || !s.initialized) {
       if (_elapsed >= _start) {
         stop();

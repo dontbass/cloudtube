@@ -192,7 +192,7 @@ internal class RiverPlayer(
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
             .build()
-        CtNet.register(exoPlayer)
+        CtNet.register(exoPlayer, trackSelector)
         workManager = WorkManager.getInstance(context)
         workerObserverMap = HashMap()
         setupVideoPlayer(eventChannel, textureEntry, result)

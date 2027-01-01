@@ -72,6 +72,13 @@ abstract final class CtPrefs {
   /// Видео по HTTP/3 (QUIC) через Cronet, если он есть на устройстве.
   static final quic = _bool('ct-quic', true);
 
+  /// Телефон и планшет, YouTube напрямую: запас видео на диске (до 10 минут вперёд) —
+  /// провалы связи в дороге незаметны.
+  static final ahead = _bool('ct-ahead', true);
+
+  /// Последняя оценка скорости с учётом провалов (бит/с) — начальное качество следующего ролика.
+  static final aheadRate = _int('ct-ahead-rate', 0, min: 0, max: 1 << 40);
+
   /// Качество в плеере Windows: последнее выбранное (по умолчанию 1080p).
   static final desktopQuality = _int('ct-desktop-quality', 1080, min: 144, max: 2160);
 

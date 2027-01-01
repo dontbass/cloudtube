@@ -29,16 +29,26 @@ abstract final class CtNetPlayer {
   /// прокси, который Cronet не видит).
   static bool get quic => CtPrefs.quic.value && !CtNoDpi.active;
 
-  static bool? _lastTuned, _lastQuic;
+  /// Запас на диске включён.
+  static bool get ahead => CtPrefs.ahead.value;
+
+  static bool _tuned = false, _quic = false;
 
   /// Передать настройки нативной части (до создания плеера и перед каждым потоком).
-  static Future<void> configure({required bool tuned}) async {
-    final q = tuned && quic;
-    if (_lastTuned == tuned && _lastQuic == q) return;
+  /// [height] — качество выбирает приложение (запас на диске), null — плеер.
+  /// С запасом на диске плеер читает с 127.0.0.1 — HTTP/3 ему не нужен.
+  static Future<void> configure({required bool tuned, bool ahead = false, int? height}) async {
+    _tuned = tuned;
+    _quic = tuned && !ahead && quic;
+    await _send(height);
+  }
+
+  /// Сменить качество (запас на диске): плеер переключится без остановки.
+  static Future<void> select(int? height) => _send(height);
+
+  static Future<void> _send(int? height) async {
     try {
-      await _ch.invokeMethod('ctNet', {'tuned': tuned, 'cronet': q});
-      _lastTuned = tuned;
-      _lastQuic = q;
+      await _ch.invokeMethod('ctNet', {'tuned': _tuned, 'cronet': _quic, 'height': height});
     } catch (_) {
       // старая нативная часть или тесты — работаем по-прежнему
     }
@@ -55,7 +65,92 @@ abstract final class CtNetPlayer {
   }
 
   /// Буфер плеера в терпеливом режиме (мс): min, max, для старта, после подгрузки.
-  static const buffer = (30000, 120000, 1000, 4000);
+  /// min = max: плеер качает непрерывно и держит буфер полным (иначе, набрав максимум, он ждал,
+  /// пока запас упадёт до минимума, — провал связи мог прийтись на почти пустой буфер).
+  /// С запасом на диске буфер в памяти меньше: данные с диска приходят мгновенно.
+  static (int, int, int, int) buffer({required bool ahead}) =>
+      ahead ? (50000, 50000, 1000, 2500) : (120000, 120000, 1000, 4000);
+}
+
+/// Качество при запасе на диске: по скорости с учётом провалов ([CtNetMeter.effective]).
+/// Смысл: в среднем скачивать быстрее, чем смотреть, — тогда запас пополняется и в дороге
+/// с провалами («5 минут связь есть, 2–3 нет»). Без таймеров: время подаётся снаружи.
+class CtAheadQuality {
+  /// Смена качества не чаще.
+  final Duration cooldown;
+
+  /// Сколько скорость должна держаться, чтобы повысить качество.
+  final Duration upAfter;
+
+  CtAheadQuality({this.cooldown = const Duration(seconds: 60), this.upAfter = const Duration(minutes: 2)});
+
+  DateTime _lastChange = DateTime(2000);
+  DateTime? _upSince;
+
+  void reset() {
+    _lastChange = DateTime(2000);
+    _upSince = null;
+  }
+
+  /// Смена качества выполнена (или выбрано начальное).
+  void changed(DateTime now) {
+    _lastChange = now;
+    _upSince = null;
+  }
+
+  /// Начальное качество: лучшее, у которого битрейт × 1,5 не больше [rate];
+  /// скорость неизвестна — до 480p.
+  static int initial(Map<int, int> ladder, int rate, {int cap = 1080}) {
+    final hs = ladder.keys.where((h) => h <= cap).toList()..sort();
+    if (hs.isEmpty) return ladder.keys.reduce((a, b) => a < b ? a : b);
+    if (rate <= 0) return hs.lastWhere((h) => h <= 480, orElse: () => hs.first);
+    return hs.lastWhere((h) => ladder[h]! * 1.5 <= rate, orElse: () => hs.first);
+  }
+
+  /// Решение раз в несколько секунд. Возвращает новую высоту или null (оставить).
+  /// [ahead] и [window] — запас впереди и его предел (секунды), [effective] — скорость с учётом
+  /// провалов, [raw] — скорость во время загрузки, [preferred] — выше не поднимать.
+  int? decide({
+    required DateTime now,
+    required int current,
+    required Map<int, int> ladder,
+    required int effective,
+    required int raw,
+    required double ahead,
+    required double window,
+    required bool offline,
+    required int preferred,
+  }) {
+    if (offline || !ladder.containsKey(current)) {
+      _upSince = null;
+      return null;
+    }
+    final hs = ladder.keys.toList()..sort();
+    final br = ladder[current]!;
+    final i = hs.indexOf(current);
+    final lower = i > 0 ? hs[i - 1] : null;
+    final cool = now.difference(_lastChange) >= cooldown;
+
+    // запас почти кончился, а скачивается медленнее, чем смотрится, — сразу ступенью ниже
+    if (lower != null && ahead < 20 && raw > 0 && raw < br && now.difference(_lastChange) >= cooldown ~/ 3) {
+      return lower;
+    }
+    if (!cool) return null;
+    // в среднем (с провалами) не успеваем — качество, которое успеваем с запасом
+    if (lower != null && effective > 0 && effective < br * 1.15 && ahead < window * 0.5) {
+      final fit = hs.lastWhere((h) => ladder[h]! * 1.3 <= effective, orElse: () => hs.first);
+      if (fit < current) return fit;
+    }
+    // повышать: запас почти полон и скорость давно с большим запасом
+    final up = i + 1 < hs.length && hs[i + 1] <= preferred ? hs[i + 1] : null;
+    if (up != null && effective >= ladder[up]! * 1.6 && ahead >= window * 0.85) {
+      _upSince ??= now;
+      if (now.difference(_upSince!) >= upAfter) return up;
+    } else {
+      _upSince = null;
+    }
+    return null;
+  }
 }
 
 /// Сводка из плеера.

@@ -175,4 +175,34 @@ void main() {
       CtRecovery.giveUp,
     ]);
   });
+
+  test('сторож: ожидание сети — не сбой, сколько бы ни длилось', () {
+    final fails = <String>[];
+    var wait = true;
+    final w = CtPlaybackWatchdog(
+        read: () => PlaybackSnapshot(
+            initialized: true, playing: true, buffering: true, position: const Duration(seconds: 5), netWait: wait),
+        nudgePlay: () {},
+        onFail: fails.add);
+    for (var i = 0; i < 1200; i++) {
+      w.tick(const Duration(milliseconds: 500)); // 10 минут без сети
+    }
+    expect(fails, isEmpty);
+    wait = false;
+    for (var i = 0; i < 30; i++) {
+      w.tick(const Duration(milliseconds: 500));
+    }
+    expect(fails, hasLength(1), reason: 'сеть есть, а видео стоит — это уже зависание');
+  });
+
+  test('восстановление: терпеливый режим — вдвое больше попыток', () {
+    final p = CtRecoveryPolicy();
+    final t = DateTime(2027);
+    final got = [
+      for (var i = 0; i < 13; i++)
+        p.onFailure('x', tvDirect: true, patient: true, canLower: true, now: t.add(Duration(seconds: i)))
+    ];
+    expect(got.where((a) => a == CtRecovery.giveUp), [CtRecovery.giveUp]);
+    expect(got.last, CtRecovery.giveUp);
+  });
 }

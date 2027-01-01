@@ -92,6 +92,13 @@ abstract final class CtLiveHls {
   /// Тексты мастер-плейлистов.
   static final masters = <String, String>{};
 
+  /// Заголовки для фрагментов трансляции [videoId] (плееру: фрагменты он берёт у YouTube).
+  static Map<String, String> headersOf(String videoId) {
+    final l = _lives[videoId];
+    if (l == null || l.streams.isEmpty) return const {};
+    return l.headersFor(l.streams.values.first);
+  }
+
   /// Запрос плеера: /l/<token>/<videoId>/<itag>.m3u8 или master.m3u8.
   static Future<void> serve(HttpRequest req, List<String> seg) async {
     final res = req.response;

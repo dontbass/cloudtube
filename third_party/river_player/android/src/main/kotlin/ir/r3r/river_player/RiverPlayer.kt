@@ -21,6 +21,7 @@ import io.flutter.plugin.common.MethodChannel
 
 // import com.google.android.exoplayer2.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection
 
 //import com.google.android.exoplayer2.ui.PlayerNotificationManager
 import androidx.media3.ui.PlayerNotificationManager
@@ -152,7 +153,10 @@ internal class RiverPlayer(
 ) {
     private val exoPlayer: ExoPlayer?
     private val eventSink = QueuingEventSink()
-    private val trackSelector: DefaultTrackSelector = DefaultTrackSelector(context)
+    // CloudTube, терпеливый режим: качество повышается, только если скорость держится 15 с
+    private val trackSelector: DefaultTrackSelector = if (CtNet.tuned)
+        DefaultTrackSelector(context, AdaptiveTrackSelection.Factory(15_000, 25_000, 25_000, 0.7f))
+    else DefaultTrackSelector(context)
     private val loadControl: LoadControl
     private var isInitialized = false
     private var surface: Surface? = null
@@ -178,11 +182,17 @@ internal class RiverPlayer(
             this.customDefaultLoadControl.bufferForPlaybackMs,
             this.customDefaultLoadControl.bufferForPlaybackAfterRebufferMs
         )
+        if (CtNet.tuned) {
+            // 30 с назад — перемотка назад без повторной загрузки; объём буфера ограничен 64 МБ
+            loadBuilder.setBackBuffer(30_000, true)
+            loadBuilder.setTargetBufferBytes(64 * 1024 * 1024)
+        }
         loadControl = loadBuilder.build()
         exoPlayer = ExoPlayer.Builder(context)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
             .build()
+        CtNet.register(exoPlayer)
         workManager = WorkManager.getInstance(context)
         workerObserverMap = HashMap()
         setupVideoPlayer(eventChannel, textureEntry, result)
@@ -255,7 +265,7 @@ internal class RiverPlayer(
             drmSessionManager = null
         }
         if (isHTTP(uri)) {
-            dataSourceFactory = getDataSourceFactory(userAgent, headers)
+            dataSourceFactory = getDataSourceFactory(context, userAgent, headers)
             if (useCache && maxCacheSize > 0 && maxCacheFileSize > 0) {
                 dataSourceFactory = CacheDataSourceFactory(
                     context,
@@ -504,6 +514,7 @@ internal class RiverPlayer(
         drmSessionManager?.let { drmSessionManager ->
             mediaFactory.setDrmSessionManagerProvider(DrmSessionManagerProvider { drmSessionManager })
         }
+        CtNet.errorPolicy()?.let { mediaFactory.setLoadErrorHandlingPolicy(it) }
 
         return mediaFactory.createMediaSource(mediaItemBuilder.build())
     }
@@ -580,20 +591,11 @@ internal class RiverPlayer(
         }
     }
 
-    @Suppress("DEPRECATION")
     private fun setAudioAttributes(exoPlayer: ExoPlayer?, mixWithOthers: Boolean) {
-        val audioComponent = exoPlayer?.audioComponent ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            audioComponent.setAudioAttributes(
-                AudioAttributes.Builder().setContentType(C.CONTENT_TYPE_MOVIE).build(),
-                !mixWithOthers
-            )
-        } else {
-            audioComponent.setAudioAttributes(
-                AudioAttributes.Builder().setContentType(C.CONTENT_TYPE_MUSIC).build(),
-                !mixWithOthers
-            )
-        }
+        exoPlayer?.setAudioAttributes(
+            AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+            !mixWithOthers
+        )
     }
 
     fun play() {

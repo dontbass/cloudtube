@@ -1,5 +1,6 @@
 package ir.r3r.river_player
 
+import android.content.Context
 import android.net.Uri
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -22,14 +23,22 @@ internal object DataSourceUtils {
 
     @JvmStatic
     fun getDataSourceFactory(
+        context: Context,
         userAgent: String?,
         headers: Map<String, String>?
     ): DataSource.Factory {
+        // CloudTube: HTTP/3 через Cronet, если включено и есть на устройстве
+        CtNet.cronetFactory(context, userAgent, headers)?.let {
+            CtNet.markTransport("cronet")
+            return it
+        }
+        CtNet.markTransport("http")
         val dataSourceFactory: DataSource.Factory = DefaultHttpDataSource.Factory()
             .setUserAgent(userAgent)
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(DefaultHttpDataSource.DEFAULT_CONNECT_TIMEOUT_MILLIS)
-            .setReadTimeoutMs(DefaultHttpDataSource.DEFAULT_READ_TIMEOUT_MILLIS)
+            // в терпеливом режиме (планшет в машине) ждём медленную сеть дольше
+            .setConnectTimeoutMs(if (CtNet.tuned) 10_000 else DefaultHttpDataSource.DEFAULT_CONNECT_TIMEOUT_MILLIS)
+            .setReadTimeoutMs(if (CtNet.tuned) 15_000 else DefaultHttpDataSource.DEFAULT_READ_TIMEOUT_MILLIS)
         if (headers != null) {
             val notNullHeaders = mutableMapOf<String, String>()
             headers.forEach { entry ->

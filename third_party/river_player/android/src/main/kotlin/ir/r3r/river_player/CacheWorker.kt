@@ -43,7 +43,7 @@ class CacheWorker(
             val uri = Uri.parse(url)
             if (isHTTP(uri)) {
                 val userAgent = getUserAgent(headers)
-                val dataSourceFactory = getDataSourceFactory(userAgent, headers)
+                val dataSourceFactory = getDataSourceFactory(context, userAgent, headers)
                 var dataSpec = DataSpec(uri, 0, preCacheSize)
                 if (cacheKey != null && cacheKey.isNotEmpty()) {
                     dataSpec = dataSpec.buildUpon().setKey(cacheKey).build()

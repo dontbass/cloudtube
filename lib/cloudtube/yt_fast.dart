@@ -344,6 +344,17 @@ class CtYtFast {
         (ios?['streamingData'] as Map?)?['hlsManifestUrl'] ??
         (vr?['streamingData'] as Map?)?['hlsManifestUrl'];
     if (hls is String) j['hlsUrl'] = hls;
+    // трансляция без HLS (бывает у клиента ТВ) — DASH-манифест трансляции; отдельные потоки
+    // трансляции плеер играть не умеет (они кусками), без манифеста — запасной путь
+    if (j['liveNow'] == true && j['hlsUrl'] == null) {
+      final dash = (vr?['streamingData'] as Map?)?['dashManifestUrl'] ?? (vis?['streamingData'] as Map?)?['dashManifestUrl'];
+      if (dash is String) {
+        j['dashUrl'] = dash;
+      } else {
+        CtTrace.mark('адаптер: трансляция без HLS и DASH → запасной путь');
+        return null;
+      }
+    }
     // HLS iOS — для скачивания на Windows (у него видео и звук в одном потоке)
     final iosHls = (ios?['streamingData'] as Map?)?['hlsManifestUrl'];
     if (iosHls is String) CtHlsLocal.rememberIosHls(id, iosHls);
@@ -402,7 +413,7 @@ class CtYtFast {
     // без HLS и без потока «со звуком» играем свой DASH из раздельных потоков (так у клиента ТВ бывает часто)
     final af = (sdAdaptive['adaptiveFormats'] as List?) ?? const [];
     bool has(String kind) => af.any((f) => f is Map && f['url'] is String && '${f['mimeType']}'.startsWith(kind));
-    if (j['hlsUrl'] == null && (j['formatStreams'] as List).isEmpty && !(has('video/') && has('audio/'))) {
+    if (j['hlsUrl'] == null && j['dashUrl'] == null && (j['formatStreams'] as List).isEmpty && !(has('video/') && has('audio/'))) {
       CtTrace.mark('адаптер: нет ни HLS, ни потока со звуком → запасной путь');
       return null;
     }
@@ -429,7 +440,7 @@ class CtYtFast {
       // догрузим в фоне — при следующем открытии будет полностью
       unawaited(nextF.then((n) => _applyNext(j, n), onError: (_) {}));
     }
-    CtTrace.mark('адаптер: готово (hls=${j['hlsUrl'] != null}, 360p=${(j['formatStreams'] as List).isNotEmpty}) · '
+    CtTrace.mark('адаптер: готово (hls=${j['hlsUrl'] != null}${j['dashUrl'] != null ? ', dash трансляции' : ''}, 360p=${(j['formatStreams'] as List).isNotEmpty}) · '
         'потоки ${streamsMs} мс, ожидание next ${nw.elapsedMilliseconds} мс, всего ${sw.elapsedMilliseconds} мс');
     _log.info('fast $id: потоки ${streamsMs}мс, всего ${sw.elapsedMilliseconds}мс, '
         'hls=${j['hlsUrl'] != null} muxed=${(j['formatStreams'] as List).length} rec=${(j['recommendedVideos'] as List).length}');

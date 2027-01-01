@@ -166,6 +166,9 @@ abstract final class CtPrefs {
   static final hudRemaining = _bool('ct-hud-remaining', true);
   static final hudWeather = _bool('ct-hud-weather', true);
 
+  /// Плашка: заполнение буфера (сколько видео загружено вперёд, качество, нет сети).
+  static final hudBuffer = _bool('ct-hud-buffer', true);
+
   /// Размер плашки: 0 — маленький, 1 — средний, 2 — крупный, 3 — очень крупный.
   static final hudSize = _int('ct-hud-size', 1, min: 0, max: 3);
 

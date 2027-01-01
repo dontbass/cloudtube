@@ -28,6 +28,11 @@ abstract final class CtLiveHls {
 
   static HttpClient? _client;
 
+  /// Отставание от прямого эфира, секунд (0 — как можно ближе к эфиру). В дороге — 2 минуты:
+  /// из будущего буфер не набрать, а отставание даёт плееру запас на провал связи.
+  /// Задаёт плеер перед запуском потока; действует, только если у трансляции есть перемотка (DVR).
+  static int delay = 0;
+
   /// Мастер-плейлист трансляции [videoId] из потоков [formats] (сырые форматы ответа player)
   /// или null, если потоков трансляции нет. [port] — порт локального сервера.
   static Future<String?> master(
@@ -56,7 +61,8 @@ abstract final class CtLiveHls {
       if (byQ[q] == null || _br(v) > _br(byQ[q]!)) byQ[q] = v;
     }
     final td = ((audio['targetDurationSec'] as num?) ?? (videos.first['targetDurationSec'] as num?) ?? 5).toDouble();
-    final live = _Live(videoId, td, headersFor);
+    final dvr = ((audio['maxDvrDurationSec'] as num?) ?? (videos.first['maxDvrDurationSec'] as num?) ?? 0).toInt();
+    final live = _Live(videoId, td, headersFor, dvr);
     for (final f in [audio, ...byQ.values]) {
       live.streams['${f['itag']}'] = '${f['url']}';
     }
@@ -69,7 +75,8 @@ abstract final class CtLiveHls {
     live.sync(h);
     _lives[videoId] = live;
     if (_lives.length > 4) _lives.remove(_lives.keys.first);
-    CtTrace.mark('трансляция: свой HLS — качеств ${byQ.length}, фрагмент ${td.toStringAsFixed(0)} с, последний №$h');
+    CtTrace.mark('трансляция: свой HLS — качеств ${byQ.length}, фрагмент ${td.toStringAsFixed(0)} с, последний №$h'
+        '${dvr > 0 ? ', перемотка ${dvr ~/ 60} мин' : ', без перемотки'}');
 
     final base = 'http://127.0.0.1:$port/l/$token/$videoId';
     final b = StringBuffer('#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-INDEPENDENT-SEGMENTS\n');
@@ -171,12 +178,16 @@ class _Live {
   final String videoId;
   final double td;
   final Map<String, String> Function(String url) headersFor;
+  final int dvr;
   final streams = <String, String>{};
   int _head = 0;
   DateTime _at = DateTime(2000);
   bool _syncing = false;
 
-  _Live(this.videoId, this.td, this.headersFor);
+  _Live(this.videoId, this.td, this.headersFor, this.dvr);
+
+  /// Отставание, которое можно дать: нужно, чтобы YouTube хранил фрагменты (перемотка) с запасом.
+  int get delay => CtLiveHls.delay > 0 && dvr >= CtLiveHls.delay + 60 ? CtLiveHls.delay : 0;
 
   void sync(int head) {
     _head = head;
@@ -203,14 +214,18 @@ class _Live {
     }
   }
 
-  /// Плейлист потока [itag]: последние 6 фрагментов, без конца (трансляция идёт).
+  /// Плейлист потока [itag] без конца (трансляция идёт): последние 6 фрагментов, а с отставанием —
+  /// ещё и фрагменты на отставание плюс 2 минуты (после провала связи плеер продолжит с того же места).
   String? playlist(String itag) {
     final url = streams[itag];
     if (url == null) return null;
     final last = current;
-    final first = max(0, last - 5);
+    final d = delay;
+    final count = d > 0 ? ((d + 120) / td).ceil() : 6;
+    final first = max(0, last - count + 1);
     final b = StringBuffer('#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:${td.ceil()}\n'
         '#EXT-X-MEDIA-SEQUENCE:$first\n');
+    if (d > 0) b.writeln('#EXT-X-START:TIME-OFFSET=-$d,PRECISE=YES');
     for (var n = first; n <= last; n++) {
       b.writeln('#EXTINF:${td.toStringAsFixed(3)},');
       b.writeln('$url&sq=$n');

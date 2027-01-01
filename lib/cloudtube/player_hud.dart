@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../player/states/player.dart';
 import 'clock.dart';
+import 'net_player.dart';
 import 'prefs.dart';
 import 'weather.dart';
 import 'weather_icon.dart';
@@ -68,6 +69,7 @@ class _CtPlayerHudState extends State<CtPlayerHud> {
     final showClock = CtPrefs.hudClock.value;
     final showLeft = CtPrefs.hudRemaining.value;
     final showWeather = CtPrefs.hudWeather.value;
+    final showBuffer = CtPrefs.hudBuffer.value;
 
     final pos = context.select((PlayerCubit c) => c.state.position.inSeconds);
     final speed = context.select((PlayerCubit c) => c.state.speed);
@@ -105,6 +107,11 @@ class _CtPlayerHudState extends State<CtPlayerHud> {
       final parts = <Widget>[
         if (showClock) CtClock(style: style),
         if (showLeft && leftSec > 0) Text(ctHudLeft(leftSec), style: style),
+        if (showBuffer)
+          ValueListenableBuilder<CtBufferInfo?>(
+            valueListenable: ctBufferInfo,
+            builder: (context, b, _) => b == null ? const SizedBox.shrink() : CtBufferBadge(info: b, fs: fs, style: style),
+          ),
         if (showWeather && w != null)
           Row(mainAxisSize: MainAxisSize.min, children: [
             // значок крупнее текста — чтобы анимация была заметна
@@ -168,3 +175,48 @@ double ctHudScale(int size) => const [0.8, 1.0, 1.3, 1.65][size.clamp(0, 3)];
 /// Подписи вариантов размера и фона — для экранов настроек.
 const ctHudSizeNames = ['Маленький', 'Средний', 'Крупный', 'Очень крупный'];
 const ctHudBgNames = ['Прозрачный', 'Полупрозрачный', 'Тёмный'];
+
+/// Буфер в плашке: значок, полоска заполнения, сколько загружено вперёд и качество.
+/// Цвет: зелёный — больше минуты, жёлтый — 20–60 с, красный — меньше 20 с или нет сети.
+class CtBufferBadge extends StatelessWidget {
+  final CtBufferInfo info;
+  final double fs;
+  final TextStyle style;
+
+  const CtBufferBadge({super.key, required this.info, required this.fs, required this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = info.ahead;
+    final color = info.offline || a < 20
+        ? const Color(0xFFFF6B6B)
+        : a < 60
+            ? const Color(0xFFFFD166)
+            : const Color(0xFF7BE495);
+    final w = fs * 3.2, h = fs * 0.36;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(info.offline ? Icons.cloud_off_rounded : Icons.downloading_rounded, size: fs * 1.15, color: color,
+          shadows: style.shadows),
+      SizedBox(width: fs * 0.3),
+      Container(
+        width: w,
+        height: h,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.22),
+          borderRadius: BorderRadius.circular(h),
+          border: Border.all(color: Colors.black54, width: 0.6),
+        ),
+        alignment: Alignment.centerLeft,
+        child: FractionallySizedBox(
+          widthFactor: info.fill,
+          heightFactor: 1,
+          child: DecoratedBox(decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(h))),
+        ),
+      ),
+      SizedBox(width: fs * 0.35),
+      Text(ctMmss(a), style: style),
+      if (info.height != null && info.height! > 0) Text(' · ${info.height}p', style: style.copyWith(color: Colors.white70)),
+    ]);
+  }
+}
+

@@ -245,6 +245,41 @@ class CtQualityAdvisor {
   }
 }
 
+/// Заполнение буфера — для плашки в кадре (обновляет плеер раз в секунду).
+class CtBufferInfo {
+  /// Загружено вперёд в памяти плеера.
+  final Duration memory;
+
+  /// Запас на диске, секунд (null — запаса на диске нет).
+  final double? disk;
+
+  /// Сколько считать «полным» буфером, секунд (для полоски).
+  final double target;
+
+  /// Качество (высота кадра, короткая сторона), если известно.
+  final int? height;
+
+  /// Нет сети (запас на диске не пополняется).
+  final bool offline;
+
+  const CtBufferInfo(
+      {required this.memory, this.disk, required this.target, this.height, this.offline = false});
+
+  /// Всего впереди, секунд.
+  double get ahead => memory.inMilliseconds / 1000 + (disk ?? 0);
+
+  double get fill => target <= 0 ? 0 : (ahead / target).clamp(0.0, 1.0);
+}
+
+final ctBufferInfo = ValueNotifier<CtBufferInfo?>(null);
+
+/// «1:45», «12:03», от часа — «1:02:15».
+String ctMmss(num sec) {
+  final t = sec.round(), h = t ~/ 3600, m = (t % 3600) ~/ 60, s = t % 60;
+  String two(int v) => v.toString().padLeft(2, '0');
+  return h > 0 ? '$h:${two(m)}:${two(s)}' : '$m:${two(s)}';
+}
+
 /// Плашка поверх видео: «Медленная сеть — 480p» или кнопка «Вернуть 1080p».
 class CtQualityNote {
   final String text;

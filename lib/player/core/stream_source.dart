@@ -68,6 +68,9 @@ class CtStreamRequest {
   /// Прямая трансляция.
   final bool live;
 
+  /// Трансляция в дороге: все качества HLS — плеер сам меняет их по скорости (без одного качества).
+  final bool liveAbr;
+
   const CtStreamRequest({
     required this.videoId,
     required this.hlsUrl,
@@ -85,6 +88,7 @@ class CtStreamRequest {
     this.auto = false,
     this.ahead = false,
     this.live = false,
+    this.liveAbr = false,
   });
 }
 
@@ -233,7 +237,7 @@ Future<CtStreamChoice> ctPickStream(CtStreamRequest r) async {
           kind: CtStreamKind.hlsSingle, url: local.$1, headers: dubHeaders, height: local.$2, qualityLabel: '${local.$2}p');
     }
   }
-  if (r.tvDirect && isHls && r.hlsSingle) {
+  if (r.tvDirect && isHls && r.hlsSingle && !(r.live && r.liveAbr)) {
     final local = await CtHlsLocal.single(url, headers, cap: r.cap, videoId: r.videoId);
     if (local != null) {
       return CtStreamChoice(

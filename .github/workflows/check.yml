@@ -29,7 +29,8 @@ jobs:
           CT_CIADPI: /tmp/ciadpi
         run: flutter test --reporter expanded
 
-  # сборка APK (отладочная, arm64): ловит ошибки нативного кода (Kotlin, зависимости) до выпуска
+  # сборка APK (релизная с отладочным ключом, arm64): ловит ошибки нативного кода (Kotlin,
+  # зависимости, сжатие R8) до выпуска
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -49,4 +50,4 @@ jobs:
         continue-on-error: true
       - run: flutter gen-l10n
       - name: Сборка APK
-        run: flutter build apk --debug --target-platform android-arm64
+        run: flutter build apk --release --target-platform android-arm64

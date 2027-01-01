@@ -4,6 +4,7 @@ import '../../cloudtube/ahead.dart';
 import '../../cloudtube/audio_tracks.dart';
 import '../../cloudtube/direct.dart' show ctDirectStreamHeaders, ctDirectActive;
 import '../../cloudtube/hls_local.dart';
+import '../../cloudtube/live_hls.dart';
 import '../../videos/models/format_stream.dart';
 
 /// Откуда играем.
@@ -149,7 +150,12 @@ Future<CtStreamChoice> ctPickStream(CtStreamRequest r) async {
           : progressive?.url ?? '';
   // Invidious присылает адрес Google даже при проксировании обычного потока
   if (!r.useServerDash && r.useProxy) url = url.replaceFirst(_googleCdn, '${r.serverUrl}/');
-  final headers = <String, String>{...?r.serverHeaders(url), ...ctDirectStreamHeaders(url)};
+  // свой HLS трансляции (live_hls.dart): плейлисты с 127.0.0.1, фрагменты — у YouTube со своими заголовками
+  final headers = <String, String>{
+    ...?r.serverHeaders(url),
+    ...ctDirectStreamHeaders(url),
+    if (r.live && url.startsWith('http://127.0.0.1')) ...CtLiveHls.headersOf(r.videoId),
+  };
 
   // Свой DASH (VISIONOS) иногда отдаёт одну звуковую дорожку, а HLS (iOS) — ещё и автодубляж.
   // Если в прошлый раз выбирали дубляж, сначала смотрим дорожки в HLS; иначе — в фоне, для меню.

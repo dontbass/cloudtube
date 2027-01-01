@@ -38,7 +38,7 @@ SettingsSection ctHudSettingsSection(VoidCallback changed) {
           onSelect: (i) => put(pref, i),
           title: title);
 
-  return SettingsSection(title: const Text('Часы и погода в плеере'), tiles: [
+  return SettingsSection(title: const Text('Плашка в плеере: часы, погода, буфер'), tiles: [
     SettingsTile.switchTile(
       leading: const Icon(Icons.picture_in_picture_alt),
       initialValue: on,
@@ -61,6 +61,14 @@ SettingsSection ctHudSettingsSection(VoidCallback changed) {
       onToggle: (v) => put(CtPrefs.hudRemaining, v),
       title: const Text('Сколько осталось'),
       description: const Text('Время до конца ролика с учётом скорости'),
+    ),
+    SettingsTile.switchTile(
+      leading: const Icon(Icons.downloading_rounded),
+      enabled: on,
+      initialValue: CtPrefs.hudBuffer.value,
+      onToggle: (v) => put(CtPrefs.hudBuffer, v),
+      title: const Text('Буфер'),
+      description: const Text(_bufferHint),
     ),
     SettingsTile.navigation(
       leading: const Icon(Icons.format_size),
@@ -143,6 +151,13 @@ List<Widget> ctHudTvTiles(VoidCallback changed) {
         trailing: Switch(onChanged: (_) {}, value: CtPrefs.hudRemaining.value),
       ),
       tvs.SettingsTile(
+        title: 'Буфер',
+        leading: const Icon(Icons.downloading_rounded),
+        description: _bufferHint,
+        onSelected: (_) => flip(CtPrefs.hudBuffer),
+        trailing: Switch(onChanged: (_) {}, value: CtPrefs.hudBuffer.value),
+      ),
+      tvs.SettingsTile(
         title: 'Размер плашки',
         leading: const Icon(Icons.format_size),
         description: ctHudSizeNames[CtPrefs.hudSize.value],
@@ -174,6 +189,8 @@ List<Widget> ctHudTvTiles(VoidCallback changed) {
       ),
   ];
 }
+
+const _bufferHint = 'Сколько видео загружено вперёд (полоска и время), качество; нет сети — красный значок';
 
 const _prefetchHint = 'Ролик готовится заранее и запускается почти сразу: на ТВ — плитка в фокусе, '
     'во время просмотра — следующее видео';

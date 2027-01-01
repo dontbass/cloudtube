@@ -32,6 +32,7 @@ import '../../cloudtube/tv_scale.dart';
 import '../../cloudtube/up_next.dart';
 import '../../cloudtube/net_player.dart';
 import '../../cloudtube/ahead.dart';
+import '../../cloudtube/live_hls.dart';
 import '../../cloudtube/prefs.dart';
 import 'interfaces/media_player.dart';
 
@@ -83,6 +84,9 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
     _watch.stop();
     _netTimer?.cancel();
     _netTimer = null;
+    _hudTimer?.cancel();
+    _hudTimer = null;
+    ctBufferInfo.value = null;
     ctHideQualityNote();
     if (_ahead) CtAhead.releaseLater();
     disposeControllers();
@@ -381,8 +385,11 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
         assert(newState.video!.formatStreams != null);
         assert(newState.video!.adaptiveFormats != null);
 
-        // трансляции — обычные настройки плеера (запас на диске и терпеливый режим — для роликов)
-        _tuned = CtNetPlayer.tuned(tv: isTv) && newState.video!.liveNow != true;
+        // трансляции в дороге: терпеливый режим, все качества и отставание от эфира на 2 минуты
+        // (запас на диске — только для роликов: у трансляции нет «будущего»)
+        final isLive = newState.video!.liveNow == true;
+        _tuned = CtNetPlayer.tuned(tv: isTv);
+        CtLiveHls.delay = _tuned && isLive ? 120 : 0;
         var server = await db.getCurrentlySelectedServer();
         String baseUrl = (server).url;
         final v = newState.video!;
@@ -415,8 +422,9 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
           cap: _ctCapFor == id ? _ctCapOverride! : ctTvQualityCap,
           itag: _ctItagFor == id ? _ctItag : null,
           auto: _tuned && CtNetPlayer.auto,
-          ahead: _tuned && CtNetPlayer.ahead,
-          live: v.liveNow == true,
+          ahead: _tuned && CtNetPlayer.ahead && !isLive,
+          live: isLive,
+          liveAbr: _tuned && isLive,
         ));
         CtTrace.mark(choice.trace);
         if (choice.url.isEmpty) {
@@ -518,6 +526,7 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
       _playAt = DateTime.now();
       _bufStart = null;
       _rbStart = null;
+      _startHudBuffer(offline);
       if (_tuned) {
         _startNet();
       } else {
@@ -812,6 +821,45 @@ class VideoPlayerCubit extends MediaPlayerCubit<VideoPlayerState> {
     _advisor.reset();
     CtTrace.mark('плеер: качество возвращено до ${h}p');
     playVideo(false, startAt: pos != null && pos > const Duration(seconds: 1) ? pos : null);
+  }
+
+  // ---- буфер в плашке (player_hud.dart) ----
+  Timer? _hudTimer;
+
+  void _startHudBuffer(bool offline) {
+    _hudTimer?.cancel();
+    _hudTimer = null;
+    ctBufferInfo.value = null;
+    if (offline) return; // скачанный ролик — буфер не нужен
+    _hudTimer = Timer.periodic(const Duration(seconds: 1), (_) => _hudTick());
+  }
+
+  void _hudTick() {
+    if (isClosed) return;
+    if (!CtPrefs.hud.value || !CtPrefs.hudBuffer.value) {
+      if (ctBufferInfo.value != null) ctBufferInfo.value = null;
+      return;
+    }
+    final v = videoController?.videoPlayerController?.value;
+    if (v == null || !v.initialized) return;
+    var mem = (state.bufferPosition ?? Duration.zero) - v.position;
+    if (mem.isNegative) mem = Duration.zero;
+    double? disk;
+    double target;
+    final id = state.video?.videoId, h = _aheadH;
+    if (_ahead && id != null && h != null) {
+      final itag = _ladder[h]?.$1;
+      disk = itag == null ? null : CtAhead.aheadOf(id, itag);
+      target = CtAhead.aheadSeconds.toDouble();
+    } else {
+      target = _tuned ? CtNetPlayer.buffer(ahead: false).$2 / 1000 : 40;
+    }
+    ctBufferInfo.value = CtBufferInfo(
+        memory: mem,
+        disk: disk,
+        target: target,
+        height: _aheadH ?? _ctCurHeight ?? _lastStats?.height,
+        offline: _ahead && CtAhead.offline);
   }
 
   // ---- запас на диске (lib/cloudtube/ahead.dart) ----

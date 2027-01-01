@@ -53,4 +53,28 @@ void main() {
     ], (_) => const {}, await CtHlsLocal.port());
     expect(r, isNull);
   });
+
+  test('в дороге: отставание 2 минуты (если есть перемотка) и фрагменты на него с запасом', () async {
+    final t = DateTime(2027, 1, 1, 12);
+    CtLiveHls.now = () => t;
+    CtLiveHls.head = (url, h) async => 5000;
+    List<Map<String, Object>> fm(int dvr) => [
+          {'itag': 140, 'mimeType': 'audio/mp4; codecs="mp4a.40.2"', 'url': 'https://a?x', 'targetDurationSec': 5, 'maxDvrDurationSec': dvr},
+          {'itag': 136, 'mimeType': 'video/mp4; codecs="avc1.4d401f"', 'height': 720, 'width': 1280, 'url': 'https://v?x', 'targetDurationSec': 5, 'maxDvrDurationSec': dvr},
+        ];
+    CtLiveHls.delay = 120;
+    try {
+      final url = await CtLiveHls.master('D1', fm(43200), (_) => const {}, await CtHlsLocal.port());
+      final p = await fetch(url!.replaceFirst('master.m3u8', '136.m3u8'));
+      expect(p, contains('#EXT-X-START:TIME-OFFSET=-120'));
+      expect(RegExp('#EXTINF').allMatches(p).length, 48, reason: '(120 + 120) / 5');
+      // без перемотки отставание не даём — иначе фрагментов уже нет
+      final url2 = await CtLiveHls.master('D2', fm(0), (_) => const {}, await CtHlsLocal.port());
+      final p2 = await fetch(url2!.replaceFirst('master.m3u8', '136.m3u8'));
+      expect(p2, isNot(contains('EXT-X-START')));
+      expect(RegExp('#EXTINF').allMatches(p2).length, 6);
+    } finally {
+      CtLiveHls.delay = 0;
+    }
+  });
 }

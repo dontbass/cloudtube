@@ -98,8 +98,9 @@ void main() {
 
   test('плеер получает байты с диска; запас качается вперёд', () async {
     final local = CtAhead.localUrl('v1', fmt('135', cdn.url('v'), cdn.data.length), const {});
-    final got = await get(local, range: 'bytes=1000-2500000');
-    expect(got, Uint8List.sublistView(cdn.data, 1000, 2500001));
+    final to = 2 * CtAhead.chunk + 5000;
+    final got = await get(local, range: 'bytes=1000-$to');
+    expect(got, Uint8List.sublistView(cdn.data, 1000, to + 1));
     final s = CtAhead.stream('v1', '135')!;
     await until(() => s.complete);
     expect(CtAhead.aheadOf('v1', '135'), greaterThan(30));
@@ -143,7 +144,7 @@ void main() {
     var t = DateTime(2027, 1, 1, 12);
     m.now = () => t;
     m.reset();
-    m.transfer(4 * CtAhead.chunk, const Duration(seconds: 4)); // ~8,4 Мбит/с
+    m.transfer(4 << 20, const Duration(seconds: 4)); // ~8,4 Мбит/с
     t = t.add(const Duration(minutes: 5));
     m.setOffline(true);
     t = t.add(const Duration(minutes: 2, seconds: 30));

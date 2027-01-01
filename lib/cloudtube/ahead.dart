@@ -11,7 +11,7 @@ final _log = Logger('CtAhead');
 /// Запас видео на диске — провалы связи в дороге незаметны.
 ///
 /// Плеер берёт видео не с YouTube, а с 127.0.0.1 (этот сервер). Приложение само качает поток
-/// кусками по 1 МБ на диск на [aheadSeconds] вперёд от места, которое читает плеер, и отдаёт их
+/// кусками по 256 КБ на диск на [aheadSeconds] вперёд от места, которое читает плеер, и отдаёт их
 /// плееру. Нет сети — загрузчик повторяет попытки раз в 1–3 с без ограничения, а плеер тем временем
 /// играет запас; ошибок сети плеер не видит вовсе. Просроченную ссылку (403) загрузчик обновляет
 /// через [onExpired] — скачанные куски остаются (тот же формат — те же байты).
@@ -21,7 +21,8 @@ final _log = Logger('CtAhead');
 /// 2–3 нет» средняя скорость ниже мгновенной, и качество берётся такое, чтобы запас успевал
 /// пополняться.
 abstract final class CtAhead {
-  static const chunk = 1 << 20;
+  // 256 КБ: запуск не ждёт большой кусок на медленной сети (запрос к YouTube — до 16 кусков сразу)
+  static const chunk = 256 << 10;
 
   /// Запас вперёд (секунд) и предел на один поток.
   static int aheadSeconds = 600;
@@ -107,8 +108,9 @@ abstract final class CtAhead {
   static void setActiveVideo(String videoId, String videoItag) {
     for (final s in _streams.values) {
       if (s.videoId != videoId || !s.mime.startsWith('video/')) continue;
+      final was = s.wanted;
       s.wanted = s.itag == videoItag;
-      if (!s.wanted) s.stop();
+      if (!s.wanted && was) s.clear(); // запас прежнего качества не нужен — место на диске
     }
   }
 
@@ -246,7 +248,7 @@ class CtAheadStream {
   int get _window {
     final bytes = min(CtAhead.maxBytesPerStream, CtAhead.aheadSeconds * bitrate ~/ 8);
     final n = (bytes / CtAhead.chunk).ceil();
-    return _diskBroken ? min(n, 24) : max(n, 8);
+    return _diskBroken ? min(n, 96) : max(n, 8);
   }
 
   int get _behind => max(4, (CtAhead.behindSeconds * bitrate ~/ 8 / CtAhead.chunk).ceil());
@@ -336,6 +338,16 @@ class CtAheadStream {
 
   void stop() => _wake();
 
+  /// Стереть скачанное (качество сменилось).
+  void clear() {
+    for (final i in _have.toList()) {
+      unawaited(_file(i).delete().then((_) {}, onError: (_) {}));
+    }
+    _have.clear();
+    _mem.clear();
+    _wake();
+  }
+
   void dispose() {
     _disposed = true;
     _wake();
@@ -381,10 +393,11 @@ class CtAheadStream {
         }
         continue;
       }
-      // до 4 кусков подряд одним запросом
+      // до 16 кусков (4 МБ) подряд одним запросом; ждёт плеер — поменьше, чтобы быстрее
       var count = 1;
       final last = _total == null ? null : (_total! - 1) ~/ CtAhead.chunk;
-      while (count < 4 && !_has(next + count) && (last == null || next + count <= last)) {
+      final most = _waiters.values.any((l) => l.isNotEmpty) ? 4 : 16;
+      while (count < most && !_has(next + count) && (last == null || next + count <= last)) {
         count++;
       }
       final start = next * CtAhead.chunk;
@@ -542,7 +555,7 @@ class CtNetMeter {
     if (bytes < 64 * 1024 || took.inMilliseconds < 50) return;
     final r = bytes * 8 / (took.inMicroseconds / 1e6);
     // вес по объёму: маленькие куски меньше сдвигают оценку
-    final w = min(1.0, bytes / (4 * CtAhead.chunk)) * 0.5;
+    final w = min(1.0, bytes / (4 << 20)) * 0.5;
     _rate = _rate == 0 ? r : _rate * (1 - w) + r * w;
     _bytes += bytes;
   }
@@ -583,5 +596,5 @@ class CtNetMeter {
   }
 
   /// Скорость с учётом провалов, бит/с (0 — мало данных: меньше 2 МБ скачано).
-  int get effective => _bytes < 2 * CtAhead.chunk ? 0 : (_rate * availability).round();
+  int get effective => _bytes < (2 << 20) ? 0 : (_rate * availability).round();
 }

@@ -8,6 +8,7 @@ import 'package:logging/logging.dart';
 
 import '../videos/models/adaptive_format.dart';
 import 'asr_vtt.dart';
+import 'ahead.dart';
 import 'audio_tracks.dart';
 import 'direct.dart' show ctDirectStreamHeaders, kCtIosUserAgent;
 
@@ -23,6 +24,9 @@ class CtHlsLocal {
   static final _lists = <String, String>{};
   static var _n = 0;
 
+  /// Порт локального сервера (общий для плейлистов, субтитров и запаса видео).
+  static Future<int> port() => _port();
+
   static Future<int> _port() async {
     if (_srv != null) return _srv!.port;
     final s = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -32,6 +36,10 @@ class CtHlsLocal {
       final name = req.uri.pathSegments.isNotEmpty ? req.uri.pathSegments.last : '';
       if (req.uri.pathSegments.length == 2 && req.uri.pathSegments.first == 'sub') {
         _serveSubtitle(req, name);
+        return;
+      }
+      if (req.uri.pathSegments.isNotEmpty && req.uri.pathSegments.first == 'a') {
+        CtAhead.serve(req, req.uri.pathSegments); // запас видео на диске (ahead.dart)
         return;
       }
       if (req.uri.pathSegments.length == 3 && req.uri.pathSegments.first == 'g') {
@@ -567,23 +575,51 @@ class CtDashLocal {
   /// «Авто»: манифест с несколькими качествами AVC (до [cap], не выше 1080p) — плеер сам
   /// переключает их по скорости сети без перезапуска. (адрес, высший кадр, адрес видеодорожки,
   /// число качеств) или null, если качеств меньше двух.
-  static Future<(String, int, String, int)?> buildAuto(String id, {int cap = 1080}) async {
+  static Future<(String, int, String, int)?> buildAuto(String id,
+      {int cap = 1080, int minReps = 2, String Function(Map f)? urlFor}) async {
     final e = _raw[id];
     if (e == null) return null;
     final byH = _avcByHeight(id, cap);
-    if (byH.length < 2) return null;
+    if (byH.isEmpty || byH.length < minReps) return null;
     final all = e.$1.whereType<Map>().where(_ok).toList();
     final audios = CtAudio.filterFormats(id, all.where((f) => '${f['mimeType']}'.startsWith('audio/mp4')).toList())
       ..sort((a, b) => _br(b).compareTo(_br(a)));
     if (audios.isEmpty) return null;
     final hs = byH.keys.toList()..sort();
     final vs = [for (final h in hs) byH[h]!];
-    final url = await _publish(e.$2, vs, audios.first);
+    final url = await _publish(e.$2, vs, audios.first, urlFor: urlFor);
     return (url, hs.last, vs.last['url'] as String, vs.length);
   }
 
+  /// Качества AVC (до [cap], не выше 1080p): высота → (itag, битрейт).
+  static Map<int, (String, int)> avcLadder(String id, {int cap = 1080}) =>
+      {for (final e in _avcByHeight(id, cap).entries) e.key: ('${e.value['itag']}', _br(e.value))};
+
+  /// Звуковой формат, который попадает в манифест (itag).
+  static String? audioItag(String id) {
+    final e = _raw[id];
+    if (e == null) return null;
+    final audios = CtAudio.filterFormats(
+        id, e.$1.whereType<Map>().where(_ok).where((f) => '${f['mimeType']}'.startsWith('audio/mp4')).toList())
+      ..sort((a, b) => _br(b).compareTo(_br(a)));
+    return audios.isEmpty ? null : '${audios.first['itag']}';
+  }
+
+  /// Текущий адрес формата [itag] (после обновления ссылок ролика).
+  static String? urlOf(String id, String itag) {
+    final f = _raw[id]?.$1.whereType<Map>().where((f) => '${f['itag']}' == itag).firstOrNull;
+    final u = f?['url'];
+    return u is String ? u : null;
+  }
+
+  /// Формат [itag] — AVC не выше 1080p (такие идут через запас на диске).
+  static bool isAvcUpTo1080(String id, String itag) {
+    final f = _raw[id]?.$1.whereType<Map>().where((f) => '${f['itag']}' == itag).firstOrNull;
+    return f != null && _avc(f) && _h(f) > 0 && _h(f) <= 1080;
+  }
+
   /// Записать манифест (видео [vs] — одно или несколько качеств, звук [a]) и вернуть его адрес.
-  static Future<String> _publish(int durationMs, List<Map> vs, Map a) async {
+  static Future<String> _publish(int durationMs, List<Map> vs, Map a, {String Function(Map f)? urlFor}) async {
     final v = vs.last;
     String esc(String s) => s
         .replaceAll('&', '&amp;')
@@ -599,7 +635,7 @@ class CtDashLocal {
           : 'audioSamplingRate="${f['audioSampleRate'] ?? 44100}"';
       return '<Representation id="${f['itag']}" codecs="${codecs(f)}" bandwidth="${_br(f)}" $attrs>'
           '${video ? '' : '<AudioChannelConfiguration schemeIdUri="urn:mpeg:dash:23003:3:audio_channel_configuration:2011" value="${f['audioChannels'] ?? 2}"/>'}'
-          '<BaseURL>${esc('${f['url']}')}</BaseURL>'
+          '<BaseURL>${esc(urlFor != null ? urlFor(f) : '${f['url']}')}</BaseURL>'
           '<SegmentBase indexRange="${xr['start']}-${xr['end']}"><Initialization range="${ir['start']}-${ir['end']}"/></SegmentBase>'
           '</Representation>';
     }

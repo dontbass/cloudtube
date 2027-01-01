@@ -216,6 +216,19 @@ SettingsSection ctPrefetchSettingsSection(VoidCallback changed) {
       ),
     if (ctDirectActive)
       SettingsTile.switchTile(
+        leading: const Icon(Icons.save_alt_rounded),
+        initialValue: CtPrefs.ahead.value,
+        onToggle: (v) async {
+          await CtPrefs.ahead.set(v);
+          changed();
+        },
+        title: const Text('Запас видео на диске'),
+        description: const Text('Видео скачивается до 10 минут вперёд — пропадания связи в дороге незаметны. '
+            'Качество подбирается по средней скорости с учётом пропаданий. Трафик тот же, запас '
+            'удаляется после просмотра'),
+      ),
+    if (ctDirectActive)
+      SettingsTile.switchTile(
         leading: const Icon(Icons.speed_rounded),
         initialValue: CtPrefs.quic.value,
         onToggle: (v) async {
@@ -224,7 +237,8 @@ SettingsSection ctPrefetchSettingsSection(VoidCallback changed) {
         },
         title: const Text('Видео по HTTP/3 (QUIC)'),
         description: const Text('Устойчивее на мобильном интернете и при переходе между Wi-Fi и сотовой сетью. '
-            'Нужны сервисы Google; без них и при обходе блокировок — обычное соединение'),
+            'Работает, когда запас на диске выключен. Нужны сервисы Google; без них и при обходе '
+            'блокировок — обычное соединение'),
       ),
   ]);
 }

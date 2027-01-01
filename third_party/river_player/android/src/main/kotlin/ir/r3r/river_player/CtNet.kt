@@ -8,6 +8,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.cronet.CronetDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
@@ -41,13 +42,44 @@ object CtNet {
     private val executor by lazy { Executors.newFixedThreadPool(4) }
 
     @Volatile private var current: WeakReference<ExoPlayer>? = null
+    @Volatile private var selector: WeakReference<DefaultTrackSelector>? = null
+
+    /** Высота кадра, которую выбрало приложение (запас на диске), null — выбирает плеер. */
+    @Volatile var height: Int? = null
+        private set
 
     /** Последний использованный способ загрузки — для журнала. */
     @Volatile var transport: String = "http"
         private set
 
-    fun register(player: ExoPlayer?) {
+    fun register(player: ExoPlayer?, trackSelector: DefaultTrackSelector? = null) {
         if (player != null) current = WeakReference(player)
+        if (trackSelector != null) {
+            selector = WeakReference(trackSelector)
+            applyHeight()
+        }
+    }
+
+    /** Качество выбирает приложение: только дорожка высотой [h] (смена — без остановки). */
+    fun select(h: Int?) {
+        height = h
+        applyHeight()
+    }
+
+    private fun applyHeight() {
+        val ts = selector?.get() ?: return
+        try {
+            val h = height
+            val b = ts.buildUponParameters()
+            if (h == null || h <= 0) {
+                b.setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE).setMinVideoSize(0, 0)
+            } else {
+                b.setMaxVideoSize(Int.MAX_VALUE, h).setMinVideoSize(0, h)
+            }
+            ts.setParameters(b)
+        } catch (e: Throwable) {
+            Log.w(TAG, "select: $e")
+        }
     }
 
     /** Подготовить Cronet заранее (модуль Google Play Services грузится асинхронно). */
@@ -121,8 +153,9 @@ object CtNet {
             return min(1000L * info.errorCount, 5000L)
         }
 
-        // ~25 попыток — около двух минут без связи (тоннель, край зоны покрытия)
-        override fun getMinimumLoadableRetryCount(dataType: Int): Int = 25
+        // без ограничения: нет связи — ждём её, а не показываем ошибку (видео с запасом на диске
+        // приходит с 127.0.0.1, и сеть там не видна вовсе)
+        override fun getMinimumLoadableRetryCount(dataType: Int): Int = Int.MAX_VALUE
     }
 
     /** Сводка для журнала и подсказки качества. Вызывается в главном потоке. */

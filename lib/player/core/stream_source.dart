@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../cloudtube/ahead.dart';
 import '../../cloudtube/audio_tracks.dart';
 import '../../cloudtube/direct.dart' show ctDirectStreamHeaders, ctDirectActive;
 import '../../cloudtube/hls_local.dart';
@@ -60,6 +61,9 @@ class CtStreamRequest {
   /// «Авто» (несколько качеств), если формат не выбран вручную.
   final bool auto;
 
+  /// Запас на диске (ahead.dart): плеер читает с 127.0.0.1, приложение качает вперёд.
+  final bool ahead;
+
   const CtStreamRequest({
     required this.videoId,
     required this.hlsUrl,
@@ -75,6 +79,7 @@ class CtStreamRequest {
     this.cap = 2160,
     this.itag,
     this.auto = false,
+    this.ahead = false,
   });
 }
 
@@ -95,6 +100,9 @@ class CtStreamChoice {
   final Map<String, String> resolutions;
   final String? progressiveResolution;
 
+  /// Через запас на диске: качество задаёт приложение (выбор дорожки в плеере).
+  final bool ahead;
+
   const CtStreamChoice({
     required this.kind,
     required this.url,
@@ -104,6 +112,7 @@ class CtStreamChoice {
     this.qualityLabel,
     this.resolutions = const {},
     this.progressiveResolution,
+    this.ahead = false,
   });
 
   /// Качество выбрали мы — ExoPlayer не может уйти на низкое.
@@ -111,7 +120,9 @@ class CtStreamChoice {
 
   String get trace => switch (kind) {
         CtStreamKind.ownDash => 'плеер: DASH ${height}p (одно качество)',
-        CtStreamKind.ownDashAuto => 'плеер: DASH «Авто» до ${height}p ($qualityLabel)',
+        CtStreamKind.ownDashAuto => ahead
+            ? 'плеер: DASH с запасом на диске, качества до ${height}p'
+            : 'плеер: DASH «Авто» до ${height}p ($qualityLabel)',
         CtStreamKind.hlsSingle => 'плеер: HLS ${height}p (одно качество)',
         CtStreamKind.hls => 'плеер: HLS',
         CtStreamKind.serverDash => 'плеер: DASH сервера',
@@ -143,6 +154,30 @@ Future<CtStreamChoice> ctPickStream(CtStreamRequest r) async {
   final dubHeaders = dubUrl == null ? headers : <String, String>{...?r.serverHeaders(dubUrl), ...ctDirectStreamHeaders(dubUrl)};
   final dashOneTrack = r.tvDirect && !r.noOwnDash && dubUrl != null && CtDashLocal.audioTrackCount(r.videoId) == 1;
   if (dashOneTrack && CtAudio.prefersDub) await CtHlsLocal.probeAudio(r.videoId, dubUrl, dubHeaders);
+  // запас на диске: все качества AVC в манифесте, адреса — на локальный сервер
+  if (r.ahead &&
+      r.tvDirect &&
+      !r.noOwnDash &&
+      !CtAudio.needsHls(r.videoId) &&
+      (r.itag == null || CtDashLocal.isAvcUpTo1080(r.videoId, r.itag!))) {
+    CtAhead.port ??= CtHlsLocal.port;
+    await CtAhead.ready();
+    final d = await CtDashLocal.buildAuto(r.videoId,
+        cap: r.cap, minReps: 1, urlFor: (f) => CtAhead.localUrl(r.videoId, f, ctDirectStreamHeaders('${f['url']}')));
+    if (d != null) {
+      if (dashOneTrack && CtAudio.tracks(r.videoId).length < 2) {
+        unawaited(CtHlsLocal.probeAudio(r.videoId, dubUrl, dubHeaders));
+      }
+      return CtStreamChoice(
+        kind: CtStreamKind.ownDashAuto,
+        url: d.$1,
+        headers: const {},
+        height: d.$2,
+        qualityLabel: 'Авто',
+        ahead: true,
+      );
+    }
+  }
   if (r.auto && r.itag == null && r.tvDirect && !r.noOwnDash && !CtAudio.needsHls(r.videoId)) {
     final d = await CtDashLocal.buildAuto(r.videoId, cap: r.cap);
     if (d != null) {

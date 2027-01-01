@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:cloudtube/l10n/generated/app_localizations.dart';
 import 'cloudtube/direct.dart';
 import 'cloudtube/yt_auth.dart';
+import 'cloudtube/yt_account.dart' show ctYtRefreshToken;
 import 'package:cloudtube/globals.dart';
 import 'package:cloudtube/notifications/models/db/subscription_notifications.dart';
 import 'package:cloudtube/settings/states/settings.dart';
@@ -170,7 +171,10 @@ Future<void> _handleChannelNotifications() async {
 
 Future<void> _handleSubscriptionsNotifications() async {
   bool isEnabled = await fileDb.getSubscriptionNotifications();
-  if (!isEnabled) return;
+  if (!isEnabled) {
+    log.info('подписки: уведомления о подписках выключены');
+    return;
+  }
   // без входа в аккаунт — по подпискам на устройстве (режим без сервера тоже)
   if (!await db.isLoggedInToCurrentServer()) {
     await _handleOfflineSubscriptions();
@@ -184,6 +188,8 @@ Future<void> _handleSubscriptionsNotifications() async {
     List<Video> videos = [];
     videos.addAll(feed.notifications ?? []);
     videos.addAll(feed.videos ?? []);
+    log.info('подписки: лента ${ctYtRefreshToken != null ? 'аккаунта YouTube' : 'аккаунта сервера'}, '
+        'роликов ${videos.length}${lastNotification == null ? ' (первая проверка — только запоминаю)' : ''}');
 
     if (videos.isNotEmpty) {
       // we don't send notification for the first run ever to avoid weird behavior
@@ -206,6 +212,7 @@ Future<void> _handleSubscriptionsNotifications() async {
 
         var locals = await getLocalization();
 
+        log.info('подписки: новых $videosToNotifyAbout');
         if (kDebugMode || videosToNotifyAbout > 0) {
           await sendNotification(locals.subscriptionNotificationTitle,
               locals.subscriptionNotificationContent(videosToNotifyAbout),
@@ -222,6 +229,7 @@ Future<void> _handleSubscriptionsNotifications() async {
 /// Не больше 60 каналов за раз и 3 запросов одновременно — бережно к YouTube и серверу.
 Future<void> _handleOfflineSubscriptions() async {
   final all = (await fileDb.getOfflineSubscriptions()).toList();
+  log.info('подписки: на устройстве, каналов ${all.length}');
   if (all.isEmpty) return;
   final seen = await fileDb.getOfflineSeen();
   // по кругу: каждый запуск — следующие 60 каналов (раньше всегда первые 60, остальные не проверялись)
@@ -253,6 +261,7 @@ Future<void> _handleOfflineSubscriptions() async {
 
   await Future.wait([worker(), worker(), worker()]);
   await fileDb.setOfflineSeen(seen);
+  log.info('подписки: проверено каналов ${subs.length}, новых роликов ${fresh.length}');
   if (fresh.isEmpty) return;
   final locals = await getLocalization();
   final title = fresh.length == 1 ? fresh.first.$1 : locals.subscriptionNotificationTitle;

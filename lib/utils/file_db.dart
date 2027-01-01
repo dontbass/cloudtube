@@ -314,8 +314,16 @@ class FileDB extends IDbClient {
     for (final v in db.getAllSettings()) {
       if (v.value.length <= 2048) m[v.name] = v.value;
     }
+    // вход в аккаунт YouTube хранится у записи youtube.direct (не у текущего сервера) — без этой
+    // копии фоновая проверка со своим сервером не видела вход и смотрела только подписки
+    // на устройстве: уведомлений о подписках аккаунта не было
+    final yt = db.getServer(_ytUrl)?.authToken;
+    if (yt != null && yt.isNotEmpty) m[_ytKey] = yt;
     await _modify((s) => s.settings = m);
   }
+
+  static const _ytKey = '__ct_yt_refresh';
+  static const _ytUrl = 'https://youtube.direct';
 
   Future<void> syncWithDb() async {
     _log.fine('Syncing file settings with DB');
@@ -409,7 +417,12 @@ class FileDB extends IDbClient {
   List<String> getSearchHistory() => const [];
 
   @override
-  Server? getServer(String url) => null;
+  Server? getServer(String url) {
+    // фоновая проверка: вход в аккаунт YouTube (копия из основной базы, см. mirrorSettings)
+    final yt = _settings[_ytKey];
+    if (url == _ytUrl && yt != null && yt.isNotEmpty) return Server(url: url, authToken: yt);
+    return null;
+  }
 
   @override
   SettingsValue? getSettings(String name) {

@@ -371,6 +371,8 @@ class SembastSqfDb extends IDbClient {
     // копия текущего сервера для фоновой проверки уведомлений — теперь всегда здесь,
     // а не вручную в десятке мест (где её легко было забыть)
     if (server.inUse) await _mirror(server);
+    // вход/выход в аккаунт YouTube (запись youtube.direct) — и для фоновой проверки уведомлений
+    if (server.url == 'https://youtube.direct') _mirrorToFileDb();
   }
 
   @override

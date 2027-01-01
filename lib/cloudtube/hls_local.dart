@@ -543,14 +543,21 @@ class CtDashLocal {
     return (url, _h(v), v['url'] as String, '${v['itag']}');
   }
 
-  /// Высоты AVC для режима «Авто»: высота → формат (при равной высоте — до 30 к/с, затем битрейт).
+  /// Качество кадра — короткая сторона: у вертикального 1080p высота 1920, но это «1080p».
+  static int _q(Map f) {
+    final h = _h(f), w = (f['width'] as num?)?.toInt() ?? 0;
+    return w > 0 && w < h ? w : h;
+  }
+
+  /// Качества AVC для режима «Авто»: качество (короткая сторона) → формат
+  /// (при равном — до 30 к/с, затем битрейт).
   static Map<int, Map> _avcByHeight(String id, int cap) {
     final e = _raw[id];
     if (e == null) return const {};
     final out = <int, Map>{};
     for (final f in e.$1.whereType<Map>().where(_ok)) {
       if (!'${f['mimeType']}'.startsWith('video/') || !_avc(f)) continue;
-      final h = _h(f);
+      final h = _q(f);
       if (h <= 0 || h > cap || h > 1080) continue;
       final cur = out[h];
       final better = cur == null ||
@@ -615,7 +622,7 @@ class CtDashLocal {
   /// Формат [itag] — AVC не выше 1080p (такие идут через запас на диске).
   static bool isAvcUpTo1080(String id, String itag) {
     final f = _raw[id]?.$1.whereType<Map>().where((f) => '${f['itag']}' == itag).firstOrNull;
-    return f != null && _avc(f) && _h(f) > 0 && _h(f) <= 1080;
+    return f != null && _avc(f) && _q(f) > 0 && _q(f) <= 1080;
   }
 
   /// Записать манифест (видео [vs] — одно или несколько качеств, звук [a]) и вернуть его адрес.

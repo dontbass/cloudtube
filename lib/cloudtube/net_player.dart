@@ -35,20 +35,20 @@ abstract final class CtNetPlayer {
   static bool _tuned = false, _quic = false;
 
   /// Передать настройки нативной части (до создания плеера и перед каждым потоком).
-  /// [height] — качество выбирает приложение (запас на диске), null — плеер.
+  /// [bitrate] — дорожку выбирает приложение (запас на диске; битрейт из манифеста), null — плеер.
   /// С запасом на диске плеер читает с 127.0.0.1 — HTTP/3 ему не нужен.
-  static Future<void> configure({required bool tuned, bool ahead = false, int? height}) async {
+  static Future<void> configure({required bool tuned, bool ahead = false, int? bitrate}) async {
     _tuned = tuned;
     _quic = tuned && !ahead && quic;
-    await _send(height);
+    await _send(bitrate);
   }
 
   /// Сменить качество (запас на диске): плеер переключится без остановки.
-  static Future<void> select(int? height) => _send(height);
+  static Future<void> select(int? bitrate) => _send(bitrate);
 
-  static Future<void> _send(int? height) async {
+  static Future<void> _send(int? bitrate) async {
     try {
-      await _ch.invokeMethod('ctNet', {'tuned': _tuned, 'cronet': _quic, 'height': height});
+      await _ch.invokeMethod('ctNet', {'tuned': _tuned, 'cronet': _quic, 'bitrate': bitrate});
     } catch (_) {
       // старая нативная часть или тесты — работаем по-прежнему
     }

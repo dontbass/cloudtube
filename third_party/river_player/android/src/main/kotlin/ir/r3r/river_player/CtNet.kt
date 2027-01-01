@@ -70,7 +70,7 @@ object CtNet {
         return try {
             val all = CronetProvider.getAllProviders(context.applicationContext)
                 .filter { it.isEnabled && it.name != CronetProvider.PROVIDER_NAME_FALLBACK }
-            val p = all.firstOrNull { it.name == CronetProvider.PROVIDER_NAME_GOOGLE_PLAY_SERVICES }
+            val p = all.firstOrNull { it.name == "Google-Play-Services-Cronet-Provider" }
                 ?: all.firstOrNull() ?: return null
             val e = p.createBuilder()
                 .enableQuic(true)

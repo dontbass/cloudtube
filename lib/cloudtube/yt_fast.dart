@@ -6,9 +6,10 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
+import 'live_hls.dart';
 import 'trace.dart';
 import 'hls_local.dart';
-import 'direct.dart' show kCtVisionUserAgent;
+import 'direct.dart' show kCtVisionUserAgent, ctDirectStreamHeaders;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' as yt;
 
 final _log = Logger('CtYtFast');
@@ -25,6 +26,9 @@ class CtYtFast {
 
   /// Последний запрос: YouTube просил «подтвердить, что вы не бот» (LOGIN_REQUIRED).
   static bool botCheck = false;
+
+  /// Последний ролик — трансляция, поток которой получить не удалось (для понятной ошибки).
+  static bool liveFailed = false;
   static String? _visitor;
   static Future<String?>? _visitorFut;
 
@@ -246,6 +250,7 @@ class CtYtFast {
   static Future<Map<String, dynamic>?> video(String id) async {
     final sw = Stopwatch()..start();
     CtTrace.mark('адаптер: запросы к YouTube');
+    liveFailed = false;
     botCheck = CtYtTvPlayer.preferred; // путь ТВ выбран как раз из-за проверки
     // обычные клиенты уже упирались в «я не бот» — сразу клиент ТВ (как SmartTube помнит удачного)
     final tvFirst = CtYtTvPlayer.preferred ? await CtYtTvPlayer.player(id) : null;
@@ -351,8 +356,16 @@ class CtYtFast {
       if (dash is String) {
         j['dashUrl'] = dash;
       } else {
-        CtTrace.mark('адаптер: трансляция без HLS и DASH → запасной путь');
-        return null;
+        // манифеста нет (клиент ТВ) — свой HLS из отдельных потоков трансляции (live_hls.dart)
+        final lf = ((vr?['streamingData'] as Map?)?['adaptiveFormats'] as List?) ?? const [];
+        final m = lf.isEmpty ? null : await CtLiveHls.master(id, lf, ctDirectStreamHeaders, await CtHlsLocal.port());
+        if (m != null) {
+          j['hlsUrl'] = m;
+        } else {
+          CtTrace.mark('адаптер: трансляция без HLS и DASH, свой HLS не собрать → запасной путь');
+          liveFailed = true;
+          return null;
+        }
       }
     }
     // HLS iOS — для скачивания на Windows (у него видео и звук в одном потоке)

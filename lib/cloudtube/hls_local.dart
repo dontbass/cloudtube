@@ -9,6 +9,7 @@ import 'package:logging/logging.dart';
 import '../videos/models/adaptive_format.dart';
 import 'asr_vtt.dart';
 import 'ahead.dart';
+import 'live_hls.dart';
 import 'audio_tracks.dart';
 import 'direct.dart' show ctDirectStreamHeaders, kCtIosUserAgent;
 
@@ -36,6 +37,10 @@ class CtHlsLocal {
       final name = req.uri.pathSegments.isNotEmpty ? req.uri.pathSegments.last : '';
       if (req.uri.pathSegments.length == 2 && req.uri.pathSegments.first == 'sub') {
         _serveSubtitle(req, name);
+        return;
+      }
+      if (req.uri.pathSegments.isNotEmpty && req.uri.pathSegments.first == 'l') {
+        CtLiveHls.serve(req, req.uri.pathSegments); // трансляция: свои плейлисты (live_hls.dart)
         return;
       }
       if (req.uri.pathSegments.isNotEmpty && req.uri.pathSegments.first == 'a') {

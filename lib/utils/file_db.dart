@@ -57,6 +57,29 @@ class FileDB extends IDbClient {
     } catch (_) {}
   }
 
+  /// Когда фоновая проверка работала: по расписанию и по кнопке «Проверить сейчас».
+  Future<void> markBackgroundRun({required bool scheduled}) async {
+    try {
+      final f = await _openAppFile('background_runs.json');
+      Map<String, dynamic> m = {};
+      if (await f.exists()) m = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      m[scheduled ? 'scheduled' : 'manual'] = DateTime.now().toIso8601String();
+      await f.writeAsString(jsonEncode(m), flush: true);
+    } catch (_) {}
+  }
+
+  /// (по расписанию, по кнопке) — время последних запусков фоновой проверки.
+  Future<(DateTime?, DateTime?)> lastBackgroundRuns() async {
+    try {
+      final f = await _openAppFile('background_runs.json');
+      if (!await f.exists()) return (null, null);
+      final m = jsonDecode(await f.readAsString()) as Map<String, dynamic>;
+      return (DateTime.tryParse('${m['scheduled'] ?? ''}'), DateTime.tryParse('${m['manual'] ?? ''}'));
+    } catch (_) {
+      return (null, null);
+    }
+  }
+
   Future<List<String>> takeBackgroundLog() async {
     try {
       final f = await _openAppFile('background.log');

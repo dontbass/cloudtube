@@ -39,8 +39,8 @@ Future<void> setupTasks(SettingsCubit settings) async {
       frequency: kDebugMode
           ? const Duration(seconds: 15)
           : Duration(hours: settings.state.backgroundNotificationFrequency),
-      constraints: Constraints(
-          networkType: NetworkType.connected, requiresBatteryNotLow: true));
+      // без «заряд не низкий»: с ним проверка молча пропускалась при низком заряде
+      constraints: Constraints(networkType: NetworkType.connected));
 }
 
 /// Разовая проверка прямо сейчас (кнопка в настройках уведомлений) — тем же фоновым путём,
@@ -50,7 +50,22 @@ Future<void> checkNotificationsNow() async {
   await fileDb.mirrorSettings();
   await Workmanager().registerOneOffTask('ct-check-now', taskName,
       existingWorkPolicy: ExistingWorkPolicy.replace,
+      inputData: const {'now': true},
       constraints: Constraints(networkType: NetworkType.connected));
+}
+
+/// При каждом запуске приложения: задача по расписанию на месте (если её стёрла система —
+/// например, Xiaomi при очистке памяти), расписание существующей не сбивается.
+Future<void> ensureTasks(SettingsCubit settings) async {
+  if (!Platform.isAndroid || !settings.state.backgroundNotifications) return;
+  try {
+    await Workmanager().registerPeriodicTask(taskName, taskName,
+        frequency: Duration(hours: settings.state.backgroundNotificationFrequency),
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+        constraints: Constraints(networkType: NetworkType.connected));
+  } catch (e) {
+    log.warning('задача по расписанию: $e');
+  }
 }
 
 Future<void> stopTasks() async {
@@ -64,6 +79,9 @@ void callbackDispatcher() {
     log.info(
         "Native called background task: $task"); //simpleTask will be emitted here.
     if (task == taskName) {
+      final scheduled = inputData?['now'] != true;
+      await fileDb.markBackgroundRun(scheduled: scheduled);
+      log.info('фоновая проверка: ${scheduled ? 'по расписанию' : 'по кнопке «Проверить сейчас»'}');
       await _backgroundCheck();
     }
     return Future.value(true);

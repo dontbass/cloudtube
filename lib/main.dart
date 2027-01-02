@@ -260,7 +260,7 @@ Future<void> main(List<String> args) async {
         create: (context) {
           var settingsCubit =
               SettingsCubit(SettingsState.init(), context.read<AppCubit>());
-          configureBackgroundService(settingsCubit);
+          configureBackgroundService(settingsCubit).then((_) => ensureTasks(settingsCubit));
           return settingsCubit;
         },
       ),

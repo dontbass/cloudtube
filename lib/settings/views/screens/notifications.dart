@@ -1,5 +1,6 @@
 import 'package:auto_route/annotations.dart';
 import 'package:flutter/material.dart';
+import '../../../cloudtube/bg_status.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:cloudtube/l10n/generated/app_localizations.dart';
 import 'package:cloudtube/settings/states/settings.dart';
@@ -143,6 +144,9 @@ class NotificationSettingsScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              CtBgStatus(
+                  enabled: state.backgroundNotifications,
+                  hours: state.backgroundNotificationFrequency),
               Expanded(
                 child: Column(children: [
                   const SizedBox(

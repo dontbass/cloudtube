@@ -97,6 +97,37 @@ class MainActivity : AudioServiceActivity() {
                 result.success(ctNetType())
                 return@setMethodCallHandler
             }
+            // фоновые уведомления: без разрешения система (особенно Xiaomi) не запускает проверку
+            // по расписанию — только пока приложение открыто
+            if (call.method == "bgState") {
+                val pm = getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+                result.success(mapOf(
+                    "batteryFree" to pm.isIgnoringBatteryOptimizations(packageName),
+                    "maker" to Build.MANUFACTURER.lowercase(Locale.ROOT)
+                ))
+                return@setMethodCallHandler
+            }
+            if (call.method == "bgBattery") {
+                val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                // уже без оптимизации — страница приложения (там на Xiaomi «Контроль активности»)
+                val tries = if (call.argument<Boolean>("details") == true) listOf(details) else listOf(
+                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")),
+                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                    details
+                )
+                result.success(tries.any { ctStart(it) })
+                return@setMethodCallHandler
+            }
+            if (call.method == "bgAutostart") {
+                // автозапуск Xiaomi / Redmi / POCO (MIUI, HyperOS); иначе — страница приложения
+                val tries = listOf(
+                    Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+                    Intent("miui.intent.action.OP_AUTO_START").addCategory(Intent.CATEGORY_DEFAULT),
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                )
+                result.success(tries.any { ctStart(it) })
+                return@setMethodCallHandler
+            }
             if (call.method != "proxy") {
                 result.notImplemented()
                 return@setMethodCallHandler
@@ -340,5 +371,13 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onPictureInPictureModeChanged(active: Boolean, newConfig: Configuration?) {
         callbackHelper.onPictureInPictureModeChanged(active)
+    }
+
+    private fun ctStart(i: Intent): Boolean = try {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(i)
+        true
+    } catch (e: Exception) {
+        false
     }
 }
